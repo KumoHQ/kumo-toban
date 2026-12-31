@@ -31,7 +31,8 @@ assert.equal(directDownloadUrl("https://cdn.example.com/a.png"), "https://cdn.ex
 assert.equal(urlFetchProblem("https://cdn.example.com/a.png"), null);
 assert.equal(urlFetchProblem("https://fdcdn.example.com/a.png"), null);
 assert.ok(urlFetchProblem("http://[fd00::1]/a"));
-for (const bad of ["ftp://x/a.png", "file:///etc/passwd", "not a url", "http://localhost:3000/a", "http://127.0.0.1/a", "http://10.1.2.3/a", "http://192.168.0.5/a", "http://172.16.0.1/a", "http://169.254.169.254/latest", "http://[::1]/a", "http://printer.local/a", "http://db.internal/a", "http://mail:8025/a", "http://localhost./a", "http://2130706433/a", "http://[::ffff:127.0.0.1]/a", "http://100.64.0.1/a"]) {
+for (const ok of ["http://10.example.com/a", "http://172.15.0.1/a", "http://172.32.0.1/a", "http://100.63.0.1/a", "http://8.8.8.8/a", "http://[2606:4700::1111]/a", "http://[3fff::1]/a"]) assert.equal(urlFetchProblem(ok), null, ok);
+for (const bad of ["ftp://x/a.png", "file:///etc/passwd", "not a url", "http://localhost:3000/a", "http://127.0.0.1/a", "http://10.1.2.3/a", "http://192.168.0.5/a", "http://172.16.0.1/a", "http://169.254.169.254/latest", "http://[::1]/a", "http://printer.local/a", "http://db.internal/a", "http://mail:8025/a", "http://localhost./a", "http://2130706433/a", "http://[::ffff:127.0.0.1]/a", "http://100.64.0.1/a", "http://198.18.0.1/a", "http://192.0.0.8/a", "http://224.0.0.1/a", "http://255.255.255.255/a", "http://[64:ff9b::a00:1]/a", "http://[2002:a00:1::]/a", "http://[fe80::1]/a"]) {
   assert.ok(urlFetchProblem(bad), bad);
 }
 

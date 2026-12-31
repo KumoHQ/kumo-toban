@@ -105,21 +105,25 @@ export function urlFetchProblem(raw: string): string | null {
   return isPrivateHost(url.hostname) ? "private or local addresses can't be fetched" : null;
 }
 
-/** Whether a host name or an IP address belongs to a private network. */
+/** Whether a host name or an IP address is anything but a public one. */
 function isPrivateHost(name: string): boolean {
   const host = name.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
-  if (host.includes(":")) return /^(::|fc|fd|fe[89ab])/.test(host); // "::" also starts IPv4 written as IPv6
-  return (
-    !host.includes(".") || // localhost, or another service in Docker
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    /^(127|10|0)\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
-  );
+  // Public IPv6 starts with 2 or 3. 2002: holds an IPv4 address, which can be a private one.
+  if (host.includes(":")) return !/^[23]/.test(host) || host.startsWith("2002:");
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const [a, b, c] = host.split(".").map(Number) as [number, number, number];
+    return (
+      [0, 10, 127].includes(a) ||
+      a >= 224 || // multicast and reserved
+      (a === 100 && b >= 64 && b < 128) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b < 32) ||
+      (a === 192 && (b === 168 || (b === 0 && c === 0))) ||
+      (a === 198 && (b === 18 || b === 19))
+    );
+  }
+  // A name without a dot is localhost, or another service in Docker.
+  return !host.includes(".") || /\.(localhost|local|internal)$/.test(host);
 }
 
 /**
