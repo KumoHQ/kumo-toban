@@ -256,13 +256,38 @@ export async function withErrorHandling(
 }
 
 /**
- * Validate that the authenticated workspace matches the path workspace.
+ * Check the key's owner still has the role this call needs: any role to read, more than a
+ * viewer's to change something. Scopes only narrow that: a key never does more than its
+ * owner may do today, and nothing once they left the workspace.
+ *
+ * shortcut: read just before the change, not in its transaction, so a role lost within that
+ * instant still counts. Check it in each internal mutation if that ever matters.
+ */
+export async function checkRole(
+  ctx: ActionCtx,
+  auth: ApiAuth,
+  workspaceId: Id<"workspaces">,
+  writes: boolean,
+): Promise<void> {
+  const role = await ctx.runQuery(internal.api.internal.workspaceRole, { userId: auth.userId, workspaceId });
+  if (!role) {
+    throw new ApiError("FORBIDDEN", "The owner of this API key is no longer in the workspace", 403);
+  }
+  if (writes && role === "viewer") {
+    throw new ApiError("FORBIDDEN", 'Insufficient permissions: requires "member" role', 403);
+  }
+}
+
+/**
+ * Validate that the key belongs to the path workspace and has the scope, and its owner the role.
  * User-level keys (no workspaceId) cannot access the REST API — they must use MCP.
  */
-export function validateWorkspaceAccess(
+export async function validateWorkspaceAccess(
+  ctx: ActionCtx,
   auth: ApiAuth,
   pathWorkspaceId: string,
-): void {
+  scope: string,
+): Promise<void> {
   if (!auth.workspaceId) {
     throw new ApiError(
       "FORBIDDEN",
@@ -277,4 +302,6 @@ export function validateWorkspaceAccess(
       403,
     );
   }
+  checkScope(auth.scopes, scope);
+  await checkRole(ctx, auth, auth.workspaceId, !scope.endsWith(":read"));
 }

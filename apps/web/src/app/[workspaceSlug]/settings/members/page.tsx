@@ -151,7 +151,7 @@ export default function MembersSettingsPage() {
 
       <ConfirmDialog
         title={isMe ? "Leave this workspace?" : `Remove ${removing?.user?.name ?? removing?.user?.email}?`}
-        description={`${isMe ? "You lose" : "They lose"} access at once. Give the issues ${isMe ? "you" : "they"} have to someone else.`}
+        description={`${isMe ? "You lose" : "They lose"} access at once, and the API keys ${isMe ? "you" : "they"} made for this workspace stop working. Give the issues ${isMe ? "you" : "they"} have to someone else.`}
         action={isMe ? "Leave" : "Remove"}
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}

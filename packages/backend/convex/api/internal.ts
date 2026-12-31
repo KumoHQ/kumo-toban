@@ -14,7 +14,7 @@ import { allocateIdentifier } from "../lib/identifier";
 import { internalQuery, internalMutation } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { resolveAvatarUrl } from "../lib/auth";
+import { resolveAvatarUrl, workspaceRoleFor } from "../lib/auth";
 import {
   logActivity, logFieldChange, ensureSubscription, notifyAssigned, notifyComment, notifyUpdated, deleteCommentNotifications,
   deleteIssueNotifications,
@@ -1732,6 +1732,19 @@ export const getApiKeyOwnerRole = internalQuery({
 });
 
 // ─── Workspaces ──────────────────────────────────────────────────────────────
+
+/**
+ * What a user may do in a workspace, as in the app: staff and superadmins reach every
+ * workspace without being a member. Null when it is closed to them, or deleted.
+ */
+export const workspaceRole = internalQuery({
+  args: { userId: v.id("users"), workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    const user = await ctx.db.get(args.userId);
+    if (!user || !(await ctx.db.get(args.workspaceId))) return null;
+    return await workspaceRoleFor(ctx, user, args.workspaceId);
+  },
+});
 
 /**
  * List workspaces a user has access to.

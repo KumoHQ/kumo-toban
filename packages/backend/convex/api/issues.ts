@@ -14,7 +14,6 @@ import {
   errorResponse,
   parseWorkspaceId,
   parseResourceId,
-  checkScope,
   validateWorkspaceAccess,
   withErrorHandling,
   ApiError,
@@ -27,8 +26,7 @@ export async function listIssues(ctx: ActionCtx, request: Request): Promise<Resp
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "issues:read");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "issues:read");
 
     // Parse optional filters from query params
     const teamId = url.searchParams.get("teamId") ?? undefined;
@@ -57,8 +55,7 @@ export async function createIssue(ctx: ActionCtx, request: Request): Promise<Res
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "issues:write");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "issues:write");
 
     const body = await request.json();
 
@@ -99,8 +96,7 @@ export async function getIssue(ctx: ActionCtx, request: Request): Promise<Respon
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "issues:read");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "issues:read");
 
     const issueId = parseResourceId(url);
 
@@ -128,8 +124,7 @@ export async function updateIssue(ctx: ActionCtx, request: Request): Promise<Res
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "issues:write");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "issues:write");
 
     const issueId = parseResourceId(url);
     const body = await request.json();
@@ -172,8 +167,7 @@ export async function deleteIssue(ctx: ActionCtx, request: Request): Promise<Res
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "issues:write");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "issues:write");
 
     const issueId = parseResourceId(url);
 

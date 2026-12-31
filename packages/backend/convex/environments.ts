@@ -5,7 +5,7 @@ import { withWorkspaceAccess } from "./lib/auth";
 export const list = query({
   args: { workspaceId: v.id("workspaces") },
   handler: async (ctx, args) => {
-    await withWorkspaceAccess(ctx, args.workspaceId, { requireRole: "viewer" });
+    const { role } = await withWorkspaceAccess(ctx, args.workspaceId, { requireRole: "viewer" });
 
     const environments = await ctx.db
       .query("environments")
@@ -14,19 +14,9 @@ export const list = query({
 
     environments.sort((a, b) => a.sortOrder - b.sortOrder);
 
-    return environments;
-  },
-});
-
-export const getById = query({
-  args: { environmentId: v.id("environments") },
-  handler: async (ctx, args) => {
-    const env = await ctx.db.get(args.environmentId);
-    if (!env) return null;
-
-    await withWorkspaceAccess(ctx, env.workspaceId, { requireRole: "viewer" });
-
-    return env;
+    if (role !== "viewer") return environments;
+    // The values may be test logins, which viewers have no use for.
+    return environments.map((env) => ({ ...env, variables: env.variables.map(({ key }) => ({ key, value: "" })) }));
   },
 });
 

@@ -13,7 +13,6 @@ import {
   jsonResponse,
   parseWorkspaceId,
   parseResourceId,
-  checkScope,
   validateWorkspaceAccess,
   withErrorHandling,
   ApiError,
@@ -26,8 +25,7 @@ export async function listTeams(ctx: ActionCtx, request: Request): Promise<Respo
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "teams:read");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "teams:read");
 
     const teams = await ctx.runQuery(internal.api.internal.listTeams, {
       workspaceId: workspaceId as Id<"workspaces">,
@@ -44,8 +42,7 @@ export async function getTeam(ctx: ActionCtx, request: Request): Promise<Respons
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "teams:read");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "teams:read");
 
     const teamId = parseResourceId(url);
 

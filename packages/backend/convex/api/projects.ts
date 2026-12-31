@@ -14,7 +14,6 @@ import {
   errorResponse,
   parseWorkspaceId,
   parseResourceId,
-  checkScope,
   validateWorkspaceAccess,
   withErrorHandling,
   ApiError,
@@ -27,8 +26,7 @@ export async function listProjects(ctx: ActionCtx, request: Request): Promise<Re
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "projects:read");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "projects:read");
 
     const projects = await ctx.runQuery(internal.api.internal.listProjects, {
       workspaceId: workspaceId as Id<"workspaces">,
@@ -45,8 +43,7 @@ export async function createProject(ctx: ActionCtx, request: Request): Promise<R
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "projects:write");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "projects:write");
 
     const body = await request.json();
 
@@ -78,8 +75,7 @@ export async function getProject(ctx: ActionCtx, request: Request): Promise<Resp
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "projects:read");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "projects:read");
 
     const projectId = parseResourceId(url);
 
@@ -106,8 +102,7 @@ export async function updateProject(ctx: ActionCtx, request: Request): Promise<R
     const url = new URL(request.url);
     const auth = await authenticateApiKey(ctx, request);
     const workspaceId = parseWorkspaceId(url);
-    validateWorkspaceAccess(auth, workspaceId);
-    checkScope(auth.scopes, "projects:write");
+    await validateWorkspaceAccess(ctx, auth, workspaceId, "projects:write");
 
     const projectId = parseResourceId(url);
     const body = await request.json();

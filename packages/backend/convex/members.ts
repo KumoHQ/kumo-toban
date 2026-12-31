@@ -217,7 +217,7 @@ export const updateRole = mutation({
 });
 
 /**
- * Remove a member from a workspace.
+ * Remove a member from a workspace, with the API keys they made for it.
  * Requires admin+ role. Cannot remove the workspace owner.
  */
 export const remove = mutation({
@@ -243,6 +243,13 @@ export const remove = mutation({
     if (membership.role === "owner") {
       throw new ConvexError("Cannot remove the workspace owner");
     }
+
+    // Their account-level keys check their own access on every call; these would keep working.
+    const keys = await ctx.db
+      .query("apiKeys")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    for (const key of keys) if (key.createdById === membership.userId) await ctx.db.delete(key._id);
 
     await ctx.db.delete(args.memberId);
 

@@ -59,7 +59,7 @@ export const getSteps = query({
     const run = await ctx.db.get(args.testRunId);
     if (!run) return [];
 
-    await withWorkspaceAccess(ctx, run.workspaceId, { requireRole: "viewer" });
+    const { role } = await withWorkspaceAccess(ctx, run.workspaceId, { requireRole: "viewer" });
 
     const steps = await ctx.db
       .query("testRunSteps")
@@ -81,7 +81,9 @@ export const getSteps = query({
             step.visualDiff.diffImageStorageId,
           );
         }
-        return { ...step, screenshotUrl, diffImageUrl };
+        // Both can repeat what the test typed, such as a test login: see environments.list.
+        const typed = role === "viewer" ? { actions: undefined, errorMessage: undefined } : {};
+        return { ...step, ...typed, screenshotUrl, diffImageUrl };
       }),
     );
 

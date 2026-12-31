@@ -8,7 +8,7 @@
 import type { ActionCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
-import { type ApiAuth, checkScope } from "../api/helpers";
+import { type ApiAuth, checkRole, checkScope } from "../api/helpers";
 import {
   mediaBlockHtml,
   directDownloadUrl,
@@ -182,19 +182,24 @@ async function slackFile(
   return { url, name: file.name ?? "file", mimeType: file.mimetype, headers };
 }
 
+/** The credential, and whether the tool it called changes anything. */
+type Caller = ApiAuth & { writes: boolean };
+
 type WorkspaceRecord = { _id: Id<"workspaces">; name: string; slug: string };
 
 /**
- * Fetch all workspaces the API key owner has access to.
+ * Fetch the workspaces the credential reaches: its own when it is bound to one,
+ * else all its owner belongs to.
  */
 async function getAccessibleWorkspaces(
   ctx: ActionCtx,
   auth: ApiAuth,
 ): Promise<WorkspaceRecord[]> {
-  return await ctx.runQuery(
+  const workspaces = await ctx.runQuery(
     internal.api.internal.listWorkspacesForUser,
     { userId: auth.userId },
   ) as WorkspaceRecord[];
+  return auth.workspaceId ? workspaces.filter((ws) => ws._id === auth.workspaceId) : workspaces;
 }
 
 /**
@@ -202,10 +207,11 @@ async function getAccessibleWorkspaces(
  *
  * - Workspace-scoped API keys: the resource must live in the key's workspace.
  * - Account-level keys / OAuth grants: the owner must be a member of it.
+ * - Both: the owner's role there must allow what the tool does.
  */
 async function assertWorkspaceAccess(
   ctx: ActionCtx,
-  auth: ApiAuth,
+  auth: Caller,
   workspaceId: Id<"workspaces">,
 ): Promise<void> {
   if (auth.workspaceId) {
@@ -214,14 +220,15 @@ async function assertWorkspaceAccess(
         "This API key is scoped to a different workspace and cannot access that resource.",
       );
     }
-    return;
+  } else {
+    const workspaces = await getAccessibleWorkspaces(ctx, auth);
+    if (!workspaces.some((ws) => ws._id === workspaceId)) {
+      throw new Error(
+        "The API key owner is not a member of the workspace that owns this resource.",
+      );
+    }
   }
-  const workspaces = await getAccessibleWorkspaces(ctx, auth);
-  if (!workspaces.some((ws) => ws._id === workspaceId)) {
-    throw new Error(
-      "The API key owner is not a member of the workspace that owns this resource.",
-    );
-  }
+  await checkRole(ctx, auth, workspaceId, auth.writes);
 }
 
 /**
@@ -234,7 +241,7 @@ async function assertWorkspaceAccess(
  */
 async function resolveWorkspaceId(
   ctx: ActionCtx,
-  auth: ApiAuth,
+  auth: Caller,
   argsWorkspaceId: string | undefined,
 ): Promise<Id<"workspaces">> {
   // No explicit arg — use key's default workspace
@@ -245,11 +252,13 @@ async function resolveWorkspaceId(
         "Pass a workspace ID, slug, or name. Use list_workspaces to discover available workspaces.",
       );
     }
+    await assertWorkspaceAccess(ctx, auth, auth.workspaceId);
     return auth.workspaceId;
   }
 
-  // Quick check: if it matches the key's default workspace ID, return immediately
+  // Quick check: if it matches the key's default workspace ID, no need to look it up
   if (argsWorkspaceId === auth.workspaceId) {
+    await assertWorkspaceAccess(ctx, auth, auth.workspaceId);
     return auth.workspaceId;
   }
 
@@ -285,7 +294,7 @@ const IDENTIFIER_RE = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 
 async function resolveIssueId(
   ctx: ActionCtx,
-  auth: ApiAuth,
+  auth: Caller,
   issueIdArg: string,
   argsWorkspaceId: string | undefined,
 ): Promise<Id<"issues">> {
@@ -320,6 +329,7 @@ async function resolveIssueId(
 
   // Workspace-scoped key — search only the key's workspace.
   if (auth.workspaceId) {
+    await assertWorkspaceAccess(ctx, auth, auth.workspaceId);
     const resolved = await ctx.runQuery(
       internal.api.internal.resolveIssueByIdentifier,
       { workspaceId: auth.workspaceId, identifier },
@@ -334,7 +344,7 @@ async function resolveIssueId(
 
   // Account-level key with no explicit workspace — search all accessible workspaces
   const workspaces = await getAccessibleWorkspaces(ctx, auth);
-  const matches: Array<{ issueId: Id<"issues">; workspaceName: string; workspaceId: string }> = [];
+  const matches: Array<{ issueId: Id<"issues">; workspaceName: string; workspaceId: Id<"workspaces"> }> = [];
 
   for (const ws of workspaces) {
     const resolved = await ctx.runQuery(
@@ -363,6 +373,7 @@ async function resolveIssueId(
     );
   }
 
+  await assertWorkspaceAccess(ctx, auth, matches[0]!.workspaceId);
   return matches[0]!.issueId;
 }
 
@@ -372,21 +383,19 @@ async function resolveIssueId(
  */
 export async function executeTool(
   ctx: ActionCtx,
-  auth: ApiAuth,
+  credential: ApiAuth,
   toolName: string,
   args: Record<string, unknown>,
 ): Promise<McpToolResult> {
+  // Going by the name, a tool with any other verb counts as a change until someone says otherwise.
+  const auth: Caller = { ...credential, writes: !/^(get|list|search)_/.test(toolName) };
   try {
     switch (toolName) {
       // ─── Workspaces ──────────────────────────────────────────────────
 
       case "list_workspaces": {
-
-        const workspaces = await ctx.runQuery(
-          internal.api.internal.listWorkspacesForUser,
-          { userId: auth.userId },
-        );
-        return success(workspaces);
+        if (auth.workspaceId) await assertWorkspaceAccess(ctx, auth, auth.workspaceId);
+        return success(await getAccessibleWorkspaces(ctx, auth));
       }
 
       // ─── Issues ────────────────────────────────────────────────────────

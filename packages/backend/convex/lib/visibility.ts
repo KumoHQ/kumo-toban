@@ -219,8 +219,10 @@ export async function visibleIssueOrThrow(
 export async function assertIssueVisibleTo(ctx: QueryCtx, issue: Doc<"issues">, userId: Id<"users">): Promise<void> {
   const user = await ctx.db.get(userId);
   if (!user) throw new ConvexError("Issue not found");
-  // No role (a workspace-scoped key whose owner left): public Teams only, as before.
-  await throwUnlessVisible(ctx, issue, user, (await workspaceRoleFor(ctx, user, issue.workspaceId)) ?? "viewer");
+  const role = (await workspaceRoleFor(ctx, user, issue.workspaceId)) ?? "viewer";
+  await throwUnlessVisible(ctx, issue, user, role);
+  // Again here, with the write: fetching a file or using an upload link takes long enough to lose the role.
+  if (role === "viewer") throw new ConvexError('Insufficient permissions: requires "member" role');
 }
 
 /** `issues` narrowed by issueVisibility, in their original order. */

@@ -136,7 +136,7 @@ function EnvironmentForm({ environment, onClose }: { environment?: Environment; 
       <fieldset className="min-w-0">
         <legend className="mb-2 text-sm leading-none font-medium">Variables</legend>
         <p className="mb-2 text-xs text-muted-foreground">
-          What the tests may need there, such as a test login. Everyone in the workspace can read them, so keep real passwords out.
+          What the tests may need there, such as a test login. Everyone but viewers can read the values, so keep real passwords out.
         </p>
         <div className="-mx-1 grid max-h-52 gap-2 overflow-y-auto px-1 py-0.5 empty:hidden">
           {variables.map((v, index) => (

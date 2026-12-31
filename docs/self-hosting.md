@@ -53,7 +53,7 @@ These parts stay off, and say so in the app, until you add their keys to `.env`:
 | Documents from Google Drive. Kumo shares each file it makes there by link: anyone who has the link can edit it | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` |
 | Letting the AI search inside those documents | `GOOGLE_GENERATIVE_AI_API_KEY` |
 
-Kumo's API is at `/api/v1` and its MCP server at `/mcp`, both at your own address. Make a key under Settings, API keys.
+Kumo's API is at `/api/v1` and its MCP server at `/mcp`, both at your own address. Make a key under Settings, API keys. A key never does more than the person who made it may do, and stops working for a workspace when they leave it.
 
 Two parts are not in the Docker setup: the phone app, which is next, and the automatic UI tests, which run on Trigger.dev.
 
