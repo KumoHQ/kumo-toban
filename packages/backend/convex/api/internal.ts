@@ -3,15 +3,17 @@
  *
  * These bypass the session-based auth check (since HTTP actions use
  * API key authentication instead) and accept explicit workspaceId
- * parameters for authorization.
+ * parameters for authorization. They also take the user the call is made for:
+ * private Teams and Projects, and roles, count for that user as in the app,
+ * and what they can't see answers like what isn't there.
  *
  * IMPORTANT: These are internal functions and should ONLY be called from
  * HTTP action handlers after API key authentication has been verified.
  */
 
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { allocateIdentifier } from "../lib/identifier";
-import { internalQuery, internalMutation } from "../_generated/server";
+import { internalQuery, internalMutation, type QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { resolveAvatarUrl, workspaceRoleFor } from "../lib/auth";
@@ -27,10 +29,48 @@ import { commentBodyOrThrow } from "../lib/sanitizeHtml";
 import { onNewComment } from "../extensions/comments";
 import { syncCommentFields } from "../lib/mentions";
 import { mentionSpanHtml } from "../lib/commentMedia";
-import { assertIssueVisibleTo } from "../lib/visibility";
+import { assertIssueVisibleTo, onlyVisible, sightOf } from "../lib/visibility";
 import { deleteMilestone, insertMilestone, milestoneMismatch, patchMilestone } from "../lib/milestones";
 
 // ─── Issues ─────────────────────────────────────────────────────────────────
+
+/** An issue `userId` can see, or null. */
+async function issueFor(ctx: QueryCtx, issueId: Id<"issues">, userId: Id<"users">): Promise<Doc<"issues"> | null> {
+  const issue = await ctx.db.get(issueId);
+  if (!issue) return null;
+  const sight = await sightOf(ctx, userId, issue.workspaceId);
+  if (!(await sight.issue(issue))) return null;
+  return (await withoutHiddenParents(ctx, sight, [issue]))[0]!;
+}
+
+/** `issues` without the ID of a parent `sight` hides. */
+async function withoutHiddenParents(
+  ctx: QueryCtx,
+  sight: Awaited<ReturnType<typeof sightOf>>,
+  issues: Doc<"issues">[],
+): Promise<Doc<"issues">[]> {
+  const parentIds = [...new Set(issues.flatMap((issue) => issue.parentIssueId ?? []))];
+  const parents = (await Promise.all(parentIds.map((id) => ctx.db.get(id)))).filter((parent) => parent !== null);
+  const shown = new Set((await onlyVisible(parents, sight.issue)).map((parent) => parent._id));
+  return issues.map((issue) =>
+    issue.parentIssueId && !shown.has(issue.parentIssueId) ? { ...issue, parentIssueId: undefined } : issue,
+  );
+}
+
+/** With assertInWorkspace: an issue points only at what the person setting it can see. */
+async function assertPointersVisible(
+  ctx: QueryCtx,
+  sight: Awaited<ReturnType<typeof sightOf>>,
+  to: { projectId?: Id<"projects"> | null; milestoneId?: Id<"milestones"> | null; parentIssueId?: Id<"issues"> | null },
+): Promise<void> {
+  const milestone = to.milestoneId && (await ctx.db.get(to.milestoneId));
+  for (const [kind, id] of [["Project", to.projectId], ["Milestone", milestone && milestone.projectId]] as const) {
+    const project = id && (await ctx.db.get(id));
+    if (project && !(await sight.project(project))) throw new ConvexError(`${kind} not found in this workspace`);
+  }
+  const parent = to.parentIssueId && (await ctx.db.get(to.parentIssueId));
+  if (parent && !(await sight.issue(parent))) throw new ConvexError("Parent issue not found in this workspace");
+}
 
 /**
  * List issues for a workspace with optional filters.
@@ -39,6 +79,7 @@ import { deleteMilestone, insertMilestone, milestoneMismatch, patchMilestone } f
 export const listIssues = internalQuery({
   args: {
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
     teamId: v.optional(v.id("teams")),
     projectId: v.optional(v.id("projects")),
     status: v.optional(v.string()),
@@ -116,12 +157,16 @@ export const listIssues = internalQuery({
       filtered = filtered.filter((i) => (i.lastCommentMentionIds ?? []).includes(uid));
     }
 
+    const sight = await sightOf(ctx, args.userId, args.workspaceId);
+    filtered = await onlyVisible(filtered, sight.issue);
+
     // Sort by sortOrder ascending
     filtered.sort((a, b) => a.sortOrder - b.sortOrder);
 
     if (args.limit !== undefined && args.limit > 0) {
       filtered = filtered.slice(0, args.limit);
     }
+    filtered = await withoutHiddenParents(ctx, sight, filtered);
 
     // Join with team for identifier
     const teamCache = new Map<string, Doc<"teams"> | null>();
@@ -150,9 +195,9 @@ export const listIssues = internalQuery({
  * Internal only -- called from REST API after API key auth.
  */
 export const getIssueById = internalQuery({
-  args: { issueId: v.id("issues") },
+  args: { issueId: v.id("issues"), userId: v.id("users") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
+    const issue = await issueFor(ctx, args.issueId, args.userId);
     if (!issue) return null;
 
     // Team for identifier
@@ -169,10 +214,13 @@ export const getIssueById = internalQuery({
     ).filter(Boolean);
 
     // Sub-issue count
-    const subIssues = await ctx.db
-      .query("issues")
-      .withIndex("by_parent", (q) => q.eq("parentIssueId", args.issueId))
-      .collect();
+    const subIssues = await onlyVisible(
+      await ctx.db
+        .query("issues")
+        .withIndex("by_parent", (q) => q.eq("parentIssueId", args.issueId))
+        .collect(),
+      (await sightOf(ctx, args.userId, issue.workspaceId)).issue,
+    );
 
     // Assignee user info
     const assignee = issue.assigneeId
@@ -213,9 +261,9 @@ export const getIssueById = internalQuery({
  * Internal only -- called from MCP after API key auth.
  */
 export const getIssueContext = internalQuery({
-  args: { issueId: v.id("issues") },
+  args: { issueId: v.id("issues"), userId: v.id("users") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
+    const issue = await issueFor(ctx, args.issueId, args.userId);
     if (!issue) return null;
 
     const identifier = issue.identifier;
@@ -281,7 +329,7 @@ export const getIssueContext = internalQuery({
     const linkedIssues = (
       await Promise.all(
         relationRows.map(async (r) => {
-          const ri = await ctx.db.get(r.relatedIssueId);
+          const ri = await issueFor(ctx, r.relatedIssueId, args.userId);
           if (!ri) return null;
           return shapeLinkedIssue(
             { type: r.type },
@@ -312,36 +360,22 @@ function parseIssueType(value: string | undefined): IssueType | undefined {
 
 /**
  * Resolve an issue ID from an identifier like "ACME-142" or the legacy "QA-8".
- * Returns the Convex issue _id or null if not found.
- *
- * Without a workspace, only a new-format identifier can resolve — those are
- * globally unique. A legacy identifier like "DEV-13" exists in every workspace
- * with a DEV team, so an ambiguous match returns null rather than a guess.
+ * Returns the Convex issue _id, or null if not found.
  */
 export const resolveIssueByIdentifier = internalQuery({
   args: {
-    workspaceId: v.optional(v.id("workspaces")),
+    workspaceId: v.id("workspaces"),
     identifier: v.string(),
+    userId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    const identifier = args.identifier.toUpperCase();
-
-    if (args.workspaceId) {
-      const issue = await ctx.db
-        .query("issues")
-        .withIndex("by_workspace_identifier", (q) =>
-          q.eq("workspaceId", args.workspaceId!).eq("identifier", identifier),
-        )
-        .unique();
-      return issue ? issue._id : null;
-    }
-
-    const matches = await ctx.db
+    const issue = await ctx.db
       .query("issues")
-      .withIndex("by_identifier", (q) => q.eq("identifier", identifier))
-      .take(2);
-
-    return matches.length === 1 ? matches[0]!._id : null;
+      .withIndex("by_workspace_identifier", (q) =>
+        q.eq("workspaceId", args.workspaceId).eq("identifier", args.identifier.toUpperCase()),
+      )
+      .unique();
+    return issue && (await issueFor(ctx, issue._id, args.userId)) ? issue._id : null;
   },
 });
 
@@ -381,13 +415,17 @@ export const createIssue = internalMutation({
     creatorId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    const sight = await sightOf(ctx, args.creatorId, args.workspaceId);
+    sight.requireRole("member");
+
     // Verify team belongs to workspace
     const team = await ctx.db.get(args.teamId);
-    if (!team || team.workspaceId !== args.workspaceId) {
+    if (!team || team.workspaceId !== args.workspaceId || !(await sight.team(team))) {
       throw new Error("Team not found in this workspace");
     }
 
     await assertInWorkspace(ctx, args.workspaceId, args);
+    await assertPointersVisible(ctx, sight, args);
 
     if (args.milestoneId) {
       const problem = milestoneMismatch({ workspaceId: args.workspaceId, projectId: args.projectId }, await ctx.db.get(args.milestoneId));
@@ -512,16 +550,18 @@ export const updateIssue = internalMutation({
     // Replace-set: when provided, the issue's labels become exactly this set.
     // Pass [] to clear all labels. Omit to leave labels unchanged.
     labelIds: v.optional(v.array(v.id("labels"))),
-    // Who made the change; when set, field changes are logged to the issue's
-    // activity history exactly like UI edits.
-    actorId: v.optional(v.id("users")),
+    // Who made the change: field changes are logged to the issue's activity
+    // history exactly like UI edits.
+    actorId: v.id("users"),
   },
   handler: async (ctx, args) => {
     const issue = await ctx.db.get(args.issueId);
     if (!issue) {
       throw new Error("Issue not found");
     }
+    const sight = await assertIssueVisibleTo(ctx, issue, args.actorId);
     await assertInWorkspace(ctx, issue.workspaceId, args);
+    await assertPointersVisible(ctx, sight, args);
 
     const updates: Record<string, unknown> = {};
 
@@ -626,75 +666,73 @@ export const updateIssue = internalMutation({
 
       // Mirror the UI's activity trail (issues.ts update) so agent/API edits
       // appear in the issue history. `issue` still holds the pre-patch values.
-      if (args.actorId) {
-        const actor = args.actorId;
-        const log = (field: string, oldV?: string | null, newV?: string | null) =>
-          logFieldChange(ctx, args.issueId, issue.workspaceId, actor, field, oldV ?? undefined, newV ?? undefined);
-        if (args.title !== undefined) await log("title", issue.title, args.title);
-        if (args.description !== undefined) await log("description", issue.description, String(updates.description ?? ""));
-        if (updates.status !== undefined) await log("status", issue.status, updates.status as string);
-        if (updates.priority !== undefined) await log("priority", issue.priority, updates.priority as string);
-        if (args.type !== undefined) await log("type", issue.type ?? "story", String(updates.type));
-        const roleLabels = {
-          assigneeId: "assignee",
-          productLeadId: "product lead",
-          designerId: "designer",
-          developerId: "developer",
-          qaId: "QA",
-        } as const;
-        const newHolders: Partial<Record<keyof typeof roleLabels, Id<"users">>> = {};
-        const formerHolders: Id<"users">[] = []; // losing a Role doesn't notify
-        for (const field of Object.keys(roleLabels) as (keyof typeof roleLabels)[]) {
-          if (args[field] !== undefined) {
-            const oldId = issue[field];
-            const newId = clearable(args[field]);
-            if (oldId !== newId) {
-              const oldName = oldId ? (await ctx.db.get(oldId))?.name : undefined;
-              const newName = newId ? (await ctx.db.get(newId))?.name : undefined;
-              await log(roleLabels[field], oldName, newName);
-              newHolders[field] = newId;
-              if (oldId) formerHolders.push(oldId);
-            }
+      const actor = args.actorId;
+      const log = (field: string, oldV?: string | null, newV?: string | null) =>
+        logFieldChange(ctx, args.issueId, issue.workspaceId, actor, field, oldV ?? undefined, newV ?? undefined);
+      if (args.title !== undefined) await log("title", issue.title, args.title);
+      if (args.description !== undefined) await log("description", issue.description, String(updates.description ?? ""));
+      if (updates.status !== undefined) await log("status", issue.status, updates.status as string);
+      if (updates.priority !== undefined) await log("priority", issue.priority, updates.priority as string);
+      if (args.type !== undefined) await log("type", issue.type ?? "story", String(updates.type));
+      const roleLabels = {
+        assigneeId: "assignee",
+        productLeadId: "product lead",
+        designerId: "designer",
+        developerId: "developer",
+        qaId: "QA",
+      } as const;
+      const newHolders: Partial<Record<keyof typeof roleLabels, Id<"users">>> = {};
+      const formerHolders: Id<"users">[] = []; // losing a Role doesn't notify
+      for (const field of Object.keys(roleLabels) as (keyof typeof roleLabels)[]) {
+        if (args[field] !== undefined) {
+          const oldId = issue[field];
+          const newId = clearable(args[field]);
+          if (oldId !== newId) {
+            const oldName = oldId ? (await ctx.db.get(oldId))?.name : undefined;
+            const newName = newId ? (await ctx.db.get(newId))?.name : undefined;
+            await log(roleLabels[field], oldName, newName);
+            newHolders[field] = newId;
+            if (oldId) formerHolders.push(oldId);
           }
         }
-        if (args.projectId !== undefined && issue.projectId !== clearable(args.projectId)) {
-          const newId = clearable(args.projectId);
-          const oldName = issue.projectId ? (await ctx.db.get(issue.projectId))?.name : undefined;
-          const newName = newId ? (await ctx.db.get(newId))?.name : undefined;
-          await log("projectId", oldName, newName);
-        }
-        if (args.milestoneId !== undefined && issue.milestoneId !== clearable(args.milestoneId)) {
-          const newId = clearable(args.milestoneId);
-          const oldName = issue.milestoneId ? (await ctx.db.get(issue.milestoneId))?.name : undefined;
-          const newName = newId ? (await ctx.db.get(newId))?.name : undefined;
-          await log("milestoneId", oldName, newName);
-        }
-        if (args.dueDate !== undefined && (issue.dueDate ?? undefined) !== clearable(args.dueDate)) {
-          const newDue = clearable(args.dueDate);
-          await log(
-            "dueDate",
-            issue.dueDate !== undefined ? String(issue.dueDate) : undefined,
-            newDue !== undefined ? String(newDue) : undefined,
-          );
-        }
-        if (args.startDate !== undefined && (issue.startDate ?? undefined) !== clearable(args.startDate)) {
-          const newStart = clearable(args.startDate);
-          await log(
-            "startDate",
-            issue.startDate !== undefined ? String(issue.startDate) : undefined,
-            newStart !== undefined ? String(newStart) : undefined,
-          );
-        }
-
-        // Notify like the UI: new role holders get "assigned", other followers
-        // "updated", for fields whose value actually changed.
-        const assigned = await notifyAssigned(ctx, args.issueId, issue.workspaceId, actor, newHolders);
-        const changed = Object.keys(updates).filter(
-          (k) => updates[k] !== (issue as Record<string, unknown>)[k],
-        );
-        if (args.labelIds !== undefined) changed.push("labels");
-        await notifyUpdated(ctx, issue, { ...issue, ...updates }, actor, changed, [...assigned, ...formerHolders]);
       }
+      if (args.projectId !== undefined && issue.projectId !== clearable(args.projectId)) {
+        const newId = clearable(args.projectId);
+        const oldName = issue.projectId ? (await ctx.db.get(issue.projectId))?.name : undefined;
+        const newName = newId ? (await ctx.db.get(newId))?.name : undefined;
+        await log("projectId", oldName, newName);
+      }
+      if (args.milestoneId !== undefined && issue.milestoneId !== clearable(args.milestoneId)) {
+        const newId = clearable(args.milestoneId);
+        const oldName = issue.milestoneId ? (await ctx.db.get(issue.milestoneId))?.name : undefined;
+        const newName = newId ? (await ctx.db.get(newId))?.name : undefined;
+        await log("milestoneId", oldName, newName);
+      }
+      if (args.dueDate !== undefined && (issue.dueDate ?? undefined) !== clearable(args.dueDate)) {
+        const newDue = clearable(args.dueDate);
+        await log(
+          "dueDate",
+          issue.dueDate !== undefined ? String(issue.dueDate) : undefined,
+          newDue !== undefined ? String(newDue) : undefined,
+        );
+      }
+      if (args.startDate !== undefined && (issue.startDate ?? undefined) !== clearable(args.startDate)) {
+        const newStart = clearable(args.startDate);
+        await log(
+          "startDate",
+          issue.startDate !== undefined ? String(issue.startDate) : undefined,
+          newStart !== undefined ? String(newStart) : undefined,
+        );
+      }
+
+      // Notify like the UI: new role holders get "assigned", other followers
+      // "updated", for fields whose value actually changed.
+      const assigned = await notifyAssigned(ctx, args.issueId, issue.workspaceId, actor, newHolders);
+      const changed = Object.keys(updates).filter(
+        (k) => updates[k] !== (issue as Record<string, unknown>)[k],
+      );
+      if (args.labelIds !== undefined) changed.push("labels");
+      await notifyUpdated(ctx, issue, { ...issue, ...updates }, actor, changed, [...assigned, ...formerHolders]);
     }
 
     return args.issueId;
@@ -706,12 +744,13 @@ export const updateIssue = internalMutation({
  * Internal only -- called from REST API after API key auth.
  */
 export const deleteIssue = internalMutation({
-  args: { issueId: v.id("issues") },
+  args: { issueId: v.id("issues"), userId: v.id("users") },
   handler: async (ctx, args) => {
     const issue = await ctx.db.get(args.issueId);
     if (!issue) {
       throw new Error("Issue not found");
     }
+    await assertIssueVisibleTo(ctx, issue, args.userId);
 
     // Cascade: issueLabels
     const issueLabels = await ctx.db
@@ -770,22 +809,26 @@ export const deleteIssue = internalMutation({
  * Internal only -- called from REST API after API key auth.
  */
 export const listProjects = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), userId: v.id("users") },
   handler: async (ctx, args) => {
+    const sight = await sightOf(ctx, args.userId, args.workspaceId);
     const allProjects = await ctx.db
       .query("projects")
       .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
       .collect();
 
     // Archived projects are hidden from listings
-    const projects = allProjects.filter((p) => !p.isArchived);
+    const projects = await onlyVisible(allProjects.filter((p) => !p.isArchived), sight.project);
 
     const projectsWithProgress = await Promise.all(
       projects.map(async (project) => {
-        const issues = await ctx.db
-          .query("issues")
-          .withIndex("by_project", (q) => q.eq("projectId", project._id))
-          .collect();
+        const issues = await onlyVisible(
+          await ctx.db
+            .query("issues")
+            .withIndex("by_project", (q) => q.eq("projectId", project._id))
+            .collect(),
+          sight.issue,
+        );
 
         // Check completed workflow states
         let completedCount = 0;
@@ -835,10 +878,12 @@ export const listProjects = internalQuery({
  * Internal only -- called from REST API after API key auth.
  */
 export const getProjectById = internalQuery({
-  args: { projectId: v.id("projects") },
+  args: { projectId: v.id("projects"), userId: v.id("users") },
   handler: async (ctx, args) => {
     const project = await ctx.db.get(args.projectId);
     if (!project) return null;
+    const sight = await sightOf(ctx, args.userId, project.workspaceId);
+    if (!(await sight.project(project))) return null;
 
     // Fetch milestones
     const milestones = await ctx.db
@@ -848,10 +893,13 @@ export const getProjectById = internalQuery({
     milestones.sort((a, b) => a.sortOrder - b.sortOrder);
 
     // Issue stats
-    const issues = await ctx.db
-      .query("issues")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
+    const issues = await onlyVisible(
+      await ctx.db
+        .query("issues")
+        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+        .collect(),
+      sight.issue,
+    );
 
     let completedCount = 0;
     let inProgressCount = 0;
@@ -895,12 +943,13 @@ export const getProjectById = internalQuery({
 });
 
 /**
- * Create a project via the REST API.
+ * Create a project via the REST API. Admins only, as projects.create.
  * Internal only -- called from REST API after API key auth.
  */
 export const createProject = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
     name: v.string(),
     description: v.optional(v.string()),
     icon: v.optional(v.string()),
@@ -912,6 +961,8 @@ export const createProject = internalMutation({
     isPrivate: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
+    (await sightOf(ctx, args.userId, args.workspaceId)).requireRole("admin");
+
     const projectId = await ctx.db.insert("projects", {
       workspaceId: args.workspaceId,
       name: args.name,
@@ -931,12 +982,13 @@ export const createProject = internalMutation({
 });
 
 /**
- * Update a project via the REST API.
+ * Update a project via the REST API. Its lead and admins only, as projects.update.
  * Internal only -- called from REST API after API key auth.
  */
 export const updateProject = internalMutation({
   args: {
     projectId: v.id("projects"),
+    userId: v.id("users"),
     name: v.optional(v.string()),
     description: v.optional(v.string()),
     icon: v.optional(v.string()),
@@ -951,6 +1003,12 @@ export const updateProject = internalMutation({
     const project = await ctx.db.get(args.projectId);
     if (!project) {
       throw new Error("Project not found");
+    }
+    const sight = await sightOf(ctx, args.userId, project.workspaceId);
+    if (!(await sight.project(project))) throw new ConvexError("Project not found");
+    sight.requireRole("member");
+    if (sight.role === "member" && project.leadId !== args.userId) {
+      throw new ConvexError("Insufficient permissions: only the project lead, admins, or owners can update this project");
     }
 
     const updates: Record<string, unknown> = {};
@@ -980,12 +1038,15 @@ export const updateProject = internalMutation({
  * Internal only -- called from REST API after API key auth.
  */
 export const listTeams = internalQuery({
-  args: { workspaceId: v.id("workspaces") },
+  args: { workspaceId: v.id("workspaces"), userId: v.id("users") },
   handler: async (ctx, args) => {
-    const teams = await ctx.db
-      .query("teams")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
-      .collect();
+    const teams = await onlyVisible(
+      await ctx.db
+        .query("teams")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+        .collect(),
+      (await sightOf(ctx, args.userId, args.workspaceId)).team,
+    );
 
     const teamsWithCounts = await Promise.all(
       teams.map(async (team) => {
@@ -1009,10 +1070,10 @@ export const listTeams = internalQuery({
  * Internal only -- called from REST API after API key auth.
  */
 export const getTeamById = internalQuery({
-  args: { teamId: v.id("teams") },
+  args: { teamId: v.id("teams"), userId: v.id("users") },
   handler: async (ctx, args) => {
     const team = await ctx.db.get(args.teamId);
-    if (!team) return null;
+    if (!team || !(await (await sightOf(ctx, args.userId, team.workspaceId)).team(team))) return null;
 
     const teamMembers = await ctx.db
       .query("teamMembers")
@@ -1064,10 +1125,12 @@ export const listLabels = internalQuery({
   },
   handler: async (ctx, args) => {
     if (args.teamId) {
-      return await ctx.db
+      const labels = await ctx.db
         .query("labels")
         .withIndex("by_team", (q) => q.eq("teamId", args.teamId!))
         .collect();
+      // The team may be another workspace's.
+      return labels.filter((label) => label.workspaceId === args.workspaceId);
     }
 
     return await ctx.db
@@ -1084,6 +1147,7 @@ export const listLabels = internalQuery({
 export const createLabel = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
     name: v.string(),
     color: v.string(),
     teamId: v.optional(v.id("teams")),
@@ -1091,7 +1155,8 @@ export const createLabel = internalMutation({
   handler: async (ctx, args) => {
     if (args.teamId) {
       const team = await ctx.db.get(args.teamId);
-      if (!team || team.workspaceId !== args.workspaceId) {
+      const sight = await sightOf(ctx, args.userId, args.workspaceId);
+      if (!team || team.workspaceId !== args.workspaceId || !(await sight.team(team))) {
         throw new Error("Team not found in this workspace");
       }
     }
@@ -1138,14 +1203,17 @@ export const updateLabel = internalMutation({
 
 /**
  * Delete a label and all its issue-label associations via the REST/MCP API.
- * Internal only -- called after API key auth. Verifies workspace ownership.
+ * Admins only, as labels.remove. Internal only -- called after API key auth.
+ * Verifies workspace ownership.
  */
 export const deleteLabel = internalMutation({
   args: {
     labelId: v.id("labels"),
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
   },
   handler: async (ctx, args) => {
+    (await sightOf(ctx, args.userId, args.workspaceId)).requireRole("admin");
     const label = await ctx.db.get(args.labelId);
     if (!label || label.workspaceId !== args.workspaceId) {
       throw new Error("Label not found in this workspace");
@@ -1212,6 +1280,7 @@ export const addIssuesToCycle = internalMutation({
   args: {
     cycleId: v.id("cycles"),
     issueIds: v.array(v.id("issues")),
+    userId: v.id("users"),
   },
   handler: async (ctx, args) => {
     const cycle = await ctx.db.get(args.cycleId);
@@ -1219,11 +1288,13 @@ export const addIssuesToCycle = internalMutation({
       throw new Error("Cycle not found");
     }
 
+    const sight = await sightOf(ctx, args.userId, cycle.workspaceId);
+    sight.requireRole("member");
     let added = 0;
     const skipped: string[] = [];
     for (const issueId of args.issueIds) {
       const issue = await ctx.db.get(issueId);
-      if (issue && issue.workspaceId === cycle.workspaceId) {
+      if (issue && issue.workspaceId === cycle.workspaceId && (await sight.issue(issue))) {
         await ctx.db.patch(issueId, { cycleId: args.cycleId });
         added++;
       } else {
@@ -1231,8 +1302,8 @@ export const addIssuesToCycle = internalMutation({
       }
     }
 
-    // Honest accounting: an issue that doesn't exist or lives in another
-    // workspace is reported, not silently counted as added.
+    // Honest accounting: an issue that doesn't exist, lives in another
+    // workspace or is hidden is reported, not silently counted as added.
     return { added, skipped };
   },
 });
@@ -1241,8 +1312,12 @@ export const addIssuesToCycle = internalMutation({
 // Internal only: the MCP checks the key's workspace access first.
 
 export const getMilestoneById = internalQuery({
-  args: { milestoneId: v.id("milestones") },
-  handler: async (ctx, args) => await ctx.db.get(args.milestoneId),
+  args: { milestoneId: v.id("milestones"), userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const milestone = await ctx.db.get(args.milestoneId);
+    const project = milestone && (await ctx.db.get(milestone.projectId));
+    return project && (await (await sightOf(ctx, args.userId, project.workspaceId)).project(project)) ? milestone : null;
+  },
 });
 
 export const createMilestone = internalMutation({
@@ -1269,11 +1344,13 @@ export const updateMilestone = internalMutation({
 });
 
 export const removeMilestone = internalMutation({
-  args: { milestoneId: v.id("milestones") },
+  args: { milestoneId: v.id("milestones"), userId: v.id("users") },
   handler: async (ctx, args) => {
     const milestone = await ctx.db.get(args.milestoneId);
     if (!milestone) throw new Error("Milestone not found");
-    return { unlinkedIssues: await deleteMilestone(ctx, milestone) };
+    const unlinked = await deleteMilestone(ctx, milestone);
+    const sight = await sightOf(ctx, args.userId, milestone.workspaceId);
+    return { unlinkedIssues: (await onlyVisible(unlinked, sight.issue)).length };
   },
 });
 
@@ -1346,12 +1423,13 @@ export const moveIssueToTeam = internalMutation({
     if (!issue) {
       throw new Error("Issue not found");
     }
+    const sight = await assertIssueVisibleTo(ctx, issue, args.actorId);
     if (issue.teamId === args.targetTeamId) {
       throw new Error("Issue is already in this team");
     }
 
     const targetTeam = await ctx.db.get(args.targetTeamId);
-    if (!targetTeam || targetTeam.workspaceId !== issue.workspaceId) {
+    if (!targetTeam || targetTeam.workspaceId !== issue.workspaceId || !(await sight.team(targetTeam))) {
       throw new Error("Target team not found in this workspace");
     }
 
@@ -1475,9 +1553,10 @@ export const createAttachmentRecord = internalMutation({
  * workspace access before deleting.
  */
 export const getAttachmentById = internalQuery({
-  args: { attachmentId: v.id("attachments") },
+  args: { attachmentId: v.id("attachments"), userId: v.id("users") },
   handler: async (ctx, args) => {
-    return await ctx.db.get(args.attachmentId);
+    const attachment = await ctx.db.get(args.attachmentId);
+    return attachment && (await issueFor(ctx, attachment.issueId, args.userId)) ? attachment : null;
   },
 });
 
@@ -1566,8 +1645,11 @@ export const addComment = internalMutation({
 
 /** A comment by ID, so MCP can check the key may reach its workspace. */
 export const getCommentById = internalQuery({
-  args: { commentId: v.id("comments") },
-  handler: async (ctx, args) => await ctx.db.get(args.commentId),
+  args: { commentId: v.id("comments"), userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const comment = await ctx.db.get(args.commentId);
+    return comment && (await issueFor(ctx, comment.issueId, args.userId)) ? comment : null;
+  },
 });
 
 /**
@@ -1650,6 +1732,7 @@ export const listComments = internalQuery({
 export const searchIssues = internalQuery({
   args: {
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
     query: v.string(),
     limit: v.optional(v.number()),
   },
@@ -1658,28 +1741,26 @@ export const searchIssues = internalQuery({
     const trimmed = args.query.trim();
     if (!trimmed) return [];
 
-    const results = await ctx.db
+    const sight = await sightOf(ctx, args.userId, args.workspaceId);
+    const results: Doc<"issues">[] = [];
+    for await (const issue of ctx.db
       .query("issues")
       .withSearchIndex("search_title", (q) =>
         q.search("title", trimmed).eq("workspaceId", args.workspaceId),
-      )
-      .take(limit);
+      )) {
+      if (results.length >= limit) break;
+      if (await sight.issue(issue)) results.push(issue);
+    }
 
-    const issues = await Promise.all(
-      results.map(async (issue) => {
-        return {
-          _id: issue._id,
-          title: issue.title,
-          identifier: issue.identifier,
-          status: issue.status,
-          priority: issue.priority,
-          type: issue.type ?? "story",
-          teamId: issue.teamId,
-        };
-      }),
-    );
-
-    return issues;
+    return results.map((issue) => ({
+      _id: issue._id,
+      title: issue.title,
+      identifier: issue.identifier,
+      status: issue.status,
+      priority: issue.priority,
+      type: issue.type ?? "story",
+      teamId: issue.teamId,
+    }));
   },
 });
 

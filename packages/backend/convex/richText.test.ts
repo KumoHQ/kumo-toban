@@ -51,7 +51,7 @@ const { issueId: viaApi } = await t.mutation(internal.api.internal.createIssue, 
 });
 const created = await description(viaApi);
 assert.ok(created && !/onerror|javascript:/.test(created) && created.includes(`<img src="https://x.dev/a.png">`), `MCP/REST create (markdown): ${created}`);
-await t.mutation(internal.api.internal.updateIssue, { issueId: viaApi, description: evil });
+await t.mutation(internal.api.internal.updateIssue, { issueId: viaApi, description: evil, actorId: ids.me });
 assert.equal(await description(viaApi), harmless, "MCP/REST update");
 
 // ─── Comment bodies ───────────────────────────────────────────────────────

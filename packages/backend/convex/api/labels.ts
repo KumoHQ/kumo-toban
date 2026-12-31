@@ -58,6 +58,7 @@ export async function createLabel(ctx: ActionCtx, request: Request): Promise<Res
 
     const labelId = await ctx.runMutation(internal.api.internal.createLabel, {
       workspaceId: workspaceId as Id<"workspaces">,
+      userId: auth.userId,
       name: body.name,
       color: body.color,
       teamId: body.teamId,

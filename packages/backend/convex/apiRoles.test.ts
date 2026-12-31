@@ -103,6 +103,14 @@ assert.equal(await rest("POST", "projects", { name: "t" }), 403);
 assert.equal(await rest("POST", "labels", { name: "t", color: "#111" }), 403);
 const comment = { issueId: ids.issue, workspaceId: ids.ws, authorId: ids.userId, body: "late" };
 await assert.rejects(t.mutation(internal.api.internal.addComment, comment), /requires "member" role/, "checked again with the write: media can take a while to fetch");
+await assert.rejects(
+  t.mutation(internal.api.internal.createIssue, { workspaceId: ids.ws, teamId: ids.team, title: "late", creatorId: ids.userId }),
+  /requires "member" role/,
+);
+await assert.rejects(
+  t.mutation(internal.api.internal.addIssuesToCycle, { cycleId: ids.cycle, issueIds: [ids.issue], userId: ids.userId }),
+  /requires "member" role/,
+);
 assert.equal(await everything(), before, "none of it changed anything");
 
 const listed = async (key: string) => JSON.parse((await call(key, "list_workspaces")).text).map((ws: { slug: string }) => ws.slug);

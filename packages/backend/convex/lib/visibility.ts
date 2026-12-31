@@ -178,18 +178,6 @@ export function issueVisibility(
   };
 }
 
-/** The one issue check: issueVisibility for `user` with `role`, archived issues counting. */
-async function throwUnlessVisible(
-  ctx: QueryCtx,
-  issue: Doc<"issues">,
-  user: Doc<"users">,
-  role: WorkspaceRole,
-): Promise<void> {
-  if (!(await issueVisibility(ctx, user, role, { includeArchived: true })(issue))) {
-    throw new ConvexError("Issue not found");
-  }
-}
-
 /**
  * Throws unless the signed-in user can see the issue (workspace, then
  * issueVisibility) and, when given, holds `requireRole`. A hidden issue throws
@@ -203,7 +191,7 @@ export async function visibleIssueOrThrow(
   const issue = await ctx.db.get(issueId);
   if (!issue) throw new ConvexError("Issue not found");
   const { user, role } = await withWorkspaceAccess(ctx, issue.workspaceId);
-  await throwUnlessVisible(ctx, issue, user, role);
+  if (!(await issueVisibility(ctx, user, role, { includeArchived: true })(issue))) throw new ConvexError("Issue not found");
   // After the visibility check, so a hidden issue never answers "Insufficient permissions".
   const { requireRole } = options;
   if (requireRole && ROLE_LEVELS[role] < ROLE_LEVELS[requireRole]) {
@@ -213,16 +201,42 @@ export async function visibleIssueOrThrow(
 }
 
 /**
- * The same check for an internal write made on behalf of `userId` (MCP, the
- * REST API, upload links), whose caller has already checked the workspace.
+ * What `userId` may see and do in a workspace, for a call made on their behalf
+ * (MCP, the REST API, upload links), whose caller has already checked the
+ * workspace. Someone no longer in it counts as a viewer. `issue` counts
+ * archived issues and caches, so build one per call.
  */
-export async function assertIssueVisibleTo(ctx: QueryCtx, issue: Doc<"issues">, userId: Id<"users">): Promise<void> {
+export async function sightOf(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">) {
   const user = await ctx.db.get(userId);
-  if (!user) throw new ConvexError("Issue not found");
-  const role = (await workspaceRoleFor(ctx, user, issue.workspaceId)) ?? "viewer";
-  await throwUnlessVisible(ctx, issue, user, role);
+  if (!user) throw new ConvexError("User not found");
+  const role = (await workspaceRoleFor(ctx, user, workspaceId)) ?? "viewer";
+  return {
+    role,
+    team: (team: Doc<"teams">) => canAccessTeam(ctx, team, userId, user.platformRole, role),
+    project: (project: Doc<"projects">) => canAccessProject(ctx, project, userId, user.platformRole, role),
+    issue: issueVisibility(ctx, user, role, { includeArchived: true }),
+    /** Throws unless they hold this role or a higher one. */
+    requireRole(needed: WorkspaceRole) {
+      if (ROLE_LEVELS[role] < ROLE_LEVELS[needed]) throw new ConvexError(`Insufficient permissions: requires "${needed}" role`);
+    },
+  };
+}
+
+/** visibleIssueOrThrow for a write made on behalf of `userId`. */
+export async function assertIssueVisibleTo(ctx: QueryCtx, issue: Doc<"issues">, userId: Id<"users">) {
+  const sight = await sightOf(ctx, userId, issue.workspaceId);
+  if (!(await sight.issue(issue))) throw new ConvexError("Issue not found");
   // Again here, with the write: fetching a file or using an upload link takes long enough to lose the role.
-  if (role === "viewer") throw new ConvexError('Insufficient permissions: requires "member" role');
+  sight.requireRole("member");
+  return sight;
+}
+
+/** `items` that pass a visibility check, in their original order. */
+export async function onlyVisible<T>(items: T[], isVisible: (item: T) => Promise<boolean>): Promise<T[]> {
+  const visible: T[] = [];
+  // Sequential on purpose: parallel checks would all miss the cache.
+  for (const item of items) if (await isVisible(item)) visible.push(item);
+  return visible;
 }
 
 /** `issues` narrowed by issueVisibility, in their original order. */
@@ -233,11 +247,7 @@ export async function filterVisibleIssues(
   workspaceRole: WorkspaceRole,
   options: { includeArchived?: boolean } = {},
 ): Promise<Doc<"issues">[]> {
-  const isVisible = issueVisibility(ctx, user, workspaceRole, options);
-  const visible: Doc<"issues">[] = [];
-  // Sequential on purpose: parallel checks would all miss the cache.
-  for (const issue of issues) if (await isVisible(issue)) visible.push(issue);
-  return visible;
+  return await onlyVisible(issues, issueVisibility(ctx, user, workspaceRole, options));
 }
 
 // ─── Dashboard Visibility ─────────────────────────────────────────────────

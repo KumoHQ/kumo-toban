@@ -261,7 +261,8 @@ export async function withErrorHandling(
  * owner may do today, and nothing once they left the workspace.
  *
  * shortcut: read just before the change, not in its transaction, so a role lost within that
- * instant still counts. Check it in each internal mutation if that ever matters.
+ * instant still counts for the label, milestone and comment edits; the other internal mutations
+ * check again themselves (sightOf). Add it to those if that ever matters.
  */
 export async function checkRole(
   ctx: ActionCtx,

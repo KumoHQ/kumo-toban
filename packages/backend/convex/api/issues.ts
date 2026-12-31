@@ -37,6 +37,7 @@ export async function listIssues(ctx: ActionCtx, request: Request): Promise<Resp
 
     const issues = await ctx.runQuery(internal.api.internal.listIssues, {
       workspaceId: workspaceId as Id<"workspaces">,
+      userId: auth.userId,
       teamId: teamId ? (teamId as Id<"teams">) : undefined,
       projectId: projectId ? (projectId as Id<"projects">) : undefined,
       status,
@@ -102,6 +103,7 @@ export async function getIssue(ctx: ActionCtx, request: Request): Promise<Respon
 
     const issue = await ctx.runQuery(internal.api.internal.getIssueById, {
       issueId: issueId as Id<"issues">,
+      userId: auth.userId,
     });
 
     if (!issue) {
@@ -132,6 +134,7 @@ export async function updateIssue(ctx: ActionCtx, request: Request): Promise<Res
     // Verify issue exists and belongs to workspace
     const existing = await ctx.runQuery(internal.api.internal.getIssueById, {
       issueId: issueId as Id<"issues">,
+      userId: auth.userId,
     });
 
     if (!existing) {
@@ -174,6 +177,7 @@ export async function deleteIssue(ctx: ActionCtx, request: Request): Promise<Res
     // Verify issue exists and belongs to workspace
     const existing = await ctx.runQuery(internal.api.internal.getIssueById, {
       issueId: issueId as Id<"issues">,
+      userId: auth.userId,
     });
 
     if (!existing) {
@@ -186,6 +190,7 @@ export async function deleteIssue(ctx: ActionCtx, request: Request): Promise<Res
 
     await ctx.runMutation(internal.api.internal.deleteIssue, {
       issueId: issueId as Id<"issues">,
+      userId: auth.userId,
     });
 
     return jsonResponse({ data: null }, 204);

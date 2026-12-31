@@ -30,6 +30,7 @@ export async function listProjects(ctx: ActionCtx, request: Request): Promise<Re
 
     const projects = await ctx.runQuery(internal.api.internal.listProjects, {
       workspaceId: workspaceId as Id<"workspaces">,
+      userId: auth.userId,
     });
 
     return jsonResponse({ data: projects });
@@ -53,6 +54,7 @@ export async function createProject(ctx: ActionCtx, request: Request): Promise<R
 
     const projectId = await ctx.runMutation(internal.api.internal.createProject, {
       workspaceId: workspaceId as Id<"workspaces">,
+      userId: auth.userId,
       name: body.name,
       description: body.description,
       icon: body.icon,
@@ -81,6 +83,7 @@ export async function getProject(ctx: ActionCtx, request: Request): Promise<Resp
 
     const project = await ctx.runQuery(internal.api.internal.getProjectById, {
       projectId: projectId as Id<"projects">,
+      userId: auth.userId,
     });
 
     if (!project) {
@@ -110,6 +113,7 @@ export async function updateProject(ctx: ActionCtx, request: Request): Promise<R
     // Verify project belongs to workspace
     const existing = await ctx.runQuery(internal.api.internal.getProjectById, {
       projectId: projectId as Id<"projects">,
+      userId: auth.userId,
     });
 
     if (!existing) {
@@ -122,6 +126,7 @@ export async function updateProject(ctx: ActionCtx, request: Request): Promise<R
 
     const result = await ctx.runMutation(internal.api.internal.updateProject, {
       projectId: projectId as Id<"projects">,
+      userId: auth.userId,
       name: body.name,
       description: body.description,
       icon: body.icon,

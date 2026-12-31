@@ -73,6 +73,8 @@ Any MCP client that supports `streamable-http` transport can connect. Use:
 
 ## 3. Available Tools
 
+Private teams and projects you can't open in Kumo aren't there for your key either: their issues aren't listed or found. A bot that works on a private team's issues needs its key made by someone on that team, or by an admin.
+
 ### Workspaces
 | Tool | Description |
 |------|-------------|
@@ -93,8 +95,8 @@ Any MCP client that supports `streamable-http` transport can connect. Use:
 |------|-------------|
 | `list_projects` | List all projects with progress stats |
 | `get_project` | Get project details including milestones (with issue counts) |
-| `create_project` | Create a new project |
-| `update_project` | Update a project |
+| `create_project` | Create a new project (admins only) |
+| `update_project` | Update a project (its lead and admins only) |
 | `create_milestone` | Add a milestone to a project |
 | `update_milestone` | Rename a milestone or change its target date |
 | `delete_milestone` | Delete a milestone (its issues stay in the project) |

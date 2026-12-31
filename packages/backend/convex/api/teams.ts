@@ -29,6 +29,7 @@ export async function listTeams(ctx: ActionCtx, request: Request): Promise<Respo
 
     const teams = await ctx.runQuery(internal.api.internal.listTeams, {
       workspaceId: workspaceId as Id<"workspaces">,
+      userId: auth.userId,
     });
 
     return jsonResponse({ data: teams });
@@ -48,6 +49,7 @@ export async function getTeam(ctx: ActionCtx, request: Request): Promise<Respons
 
     const team = await ctx.runQuery(internal.api.internal.getTeamById, {
       teamId: teamId as Id<"teams">,
+      userId: auth.userId,
     });
 
     if (!team) {

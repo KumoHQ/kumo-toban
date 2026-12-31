@@ -56,8 +56,8 @@ export async function patchMilestone(
   if (Object.keys(updates).length > 0) await ctx.db.patch(milestone._id, updates);
 }
 
-/** Deletes a milestone. Its issues stay in the project, just without a milestone. Returns how many were unlinked. */
-export async function deleteMilestone(ctx: MutationCtx, milestone: Doc<"milestones">): Promise<number> {
+/** Deletes a milestone. Its issues stay in the project, just without a milestone. Returns the ones it unlinked. */
+export async function deleteMilestone(ctx: MutationCtx, milestone: Doc<"milestones">): Promise<Doc<"issues">[]> {
   const issues = await ctx.db
     .query("issues")
     .withIndex("by_milestone", (q) => q.eq("milestoneId", milestone._id))
@@ -65,5 +65,5 @@ export async function deleteMilestone(ctx: MutationCtx, milestone: Doc<"mileston
   const now = Date.now();
   await Promise.all(issues.map((issue) => ctx.db.patch(issue._id, { milestoneId: undefined, updatedAt: now })));
   await ctx.db.delete(milestone._id);
-  return issues.length;
+  return issues;
 }

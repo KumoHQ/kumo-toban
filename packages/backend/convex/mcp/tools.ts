@@ -371,7 +371,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: "create_project",
-    description: "Create a new project in a workspace.",
+    description: "Create a new project in a workspace. Only the workspace's admins may.",
     inputSchema: {
       type: "object",
       properties: {
@@ -410,7 +410,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "update_project",
     description:
-      "Update an existing project. Pass only the fields you want to change.",
+      "Update an existing project. Pass only the fields you want to change. Only its lead and the workspace's admins may.",
     inputSchema: {
       type: "object",
       properties: {
@@ -599,7 +599,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "delete_label",
     description:
-      "Delete a label and remove it from all issues it is applied to.",
+      "Delete a label and remove it from all issues it is applied to. Only the workspace's admins may.",
     inputSchema: {
       type: "object",
       properties: {

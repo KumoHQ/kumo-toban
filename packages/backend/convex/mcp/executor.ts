@@ -285,7 +285,9 @@ async function resolveWorkspaceId(
 
 /**
  * Resolve an issue_id argument that may be either a Convex document ID or
- * a human-readable identifier like "QA-8" or "PROD-12".
+ * a human-readable identifier like "QA-8" or "PROD-12". An issue the
+ * credential's owner can't see is not found, for every tool that takes one, so
+ * it doesn't make an identifier ambiguous either: that error would reveal it.
  */
 // Mirrors the team-identifier and workspace-prefix shape validated in
 // teams.ts: a leading letter then alphanumerics. Letters-only here would make
@@ -304,6 +306,7 @@ async function resolveIssueId(
     // straight across workspace boundaries.
     const issue = await ctx.runQuery(internal.api.internal.getIssueById, {
       issueId: issueIdArg as Id<"issues">,
+      userId: auth.userId,
     });
     if (!issue) {
       throw new Error(`Issue "${issueIdArg}" not found.`);
@@ -319,7 +322,7 @@ async function resolveIssueId(
     const wsId = await resolveWorkspaceId(ctx, auth, argsWorkspaceId);
     const resolved = await ctx.runQuery(
       internal.api.internal.resolveIssueByIdentifier,
-      { workspaceId: wsId, identifier },
+      { workspaceId: wsId, identifier, userId: auth.userId },
     );
     if (!resolved) {
       throw new Error(`Issue "${issueIdArg}" not found in that workspace.`);
@@ -332,7 +335,7 @@ async function resolveIssueId(
     await assertWorkspaceAccess(ctx, auth, auth.workspaceId);
     const resolved = await ctx.runQuery(
       internal.api.internal.resolveIssueByIdentifier,
-      { workspaceId: auth.workspaceId, identifier },
+      { workspaceId: auth.workspaceId, identifier, userId: auth.userId },
     );
     if (!resolved) {
       throw new Error(
@@ -349,7 +352,7 @@ async function resolveIssueId(
   for (const ws of workspaces) {
     const resolved = await ctx.runQuery(
       internal.api.internal.resolveIssueByIdentifier,
-      { workspaceId: ws._id, identifier },
+      { workspaceId: ws._id, identifier, userId: auth.userId },
     );
     if (resolved) {
       matches.push({ issueId: resolved, workspaceName: ws.name, workspaceId: ws._id });
@@ -405,6 +408,7 @@ export async function executeTool(
         const wsId = await resolveWorkspaceId(ctx, auth, args.workspace_id as string | undefined);
         const result = await ctx.runQuery(internal.api.internal.listIssues, {
           workspaceId: wsId,
+          userId: auth.userId,
           teamId: args.team_id as Id<"teams"> | undefined,
           projectId: args.project_id as Id<"projects"> | undefined,
           status: args.status as string | undefined,
@@ -438,7 +442,7 @@ export async function executeTool(
         const issueId = await resolveIssueId(ctx, auth, args.issue_id as string, args.workspace_id as string | undefined);
         const result = await ctx.runQuery(
           internal.api.internal.getIssueById,
-          { issueId },
+          { issueId, userId: auth.userId },
         );
         if (!result) return error("Issue not found");
         return success(result);
@@ -449,7 +453,7 @@ export async function executeTool(
         const ctxIssueId = await resolveIssueId(ctx, auth, args.issue_id as string, args.workspace_id as string | undefined);
         const result = await ctx.runQuery(
           internal.api.internal.getIssueContext,
-          { issueId: ctxIssueId },
+          { issueId: ctxIssueId, userId: auth.userId },
         );
         if (!result) return error("Issue not found");
         return success(result);
@@ -526,6 +530,7 @@ export async function executeTool(
         const deleteIssueId = await resolveIssueId(ctx, auth, args.issue_id as string, args.workspace_id as string | undefined);
         await ctx.runMutation(internal.api.internal.deleteIssue, {
           issueId: deleteIssueId,
+          userId: auth.userId,
         });
         return success({ deleted: true });
       }
@@ -538,6 +543,7 @@ export async function executeTool(
           internal.api.internal.searchIssues,
           {
             workspaceId: searchWsId,
+            userId: auth.userId,
             query: args.query as string,
             limit,
           },
@@ -552,7 +558,7 @@ export async function executeTool(
         const listProjWsId = await resolveWorkspaceId(ctx, auth, args.workspace_id as string | undefined);
         const result = await ctx.runQuery(
           internal.api.internal.listProjects,
-          { workspaceId: listProjWsId },
+          { workspaceId: listProjWsId, userId: auth.userId },
         );
         return success(result);
       }
@@ -561,7 +567,7 @@ export async function executeTool(
         checkScope(auth.scopes, "projects:read");
         const result = await ctx.runQuery(
           internal.api.internal.getProjectById,
-          { projectId: args.project_id as Id<"projects"> },
+          { projectId: args.project_id as Id<"projects">, userId: auth.userId },
         );
         if (!result) return error("Project not found");
         await assertWorkspaceAccess(ctx, auth, result.workspaceId);
@@ -575,6 +581,7 @@ export async function executeTool(
           internal.api.internal.createProject,
           {
             workspaceId: createProjWsId,
+            userId: auth.userId,
             name: args.name as string,
             description: args.description as string | undefined,
             icon: args.icon as string | undefined,
@@ -592,7 +599,7 @@ export async function executeTool(
         checkScope(auth.scopes, "projects:write");
         const existing = await ctx.runQuery(
           internal.api.internal.getProjectById,
-          { projectId: args.project_id as Id<"projects"> },
+          { projectId: args.project_id as Id<"projects">, userId: auth.userId },
         );
         if (!existing) return error("Project not found");
         await assertWorkspaceAccess(ctx, auth, existing.workspaceId);
@@ -600,6 +607,7 @@ export async function executeTool(
           internal.api.internal.updateProject,
           {
             projectId: args.project_id as Id<"projects">,
+            userId: auth.userId,
             name: args.name as string | undefined,
             description: args.description as string | undefined,
             icon: args.icon as string | undefined,
@@ -619,6 +627,7 @@ export async function executeTool(
         checkScope(auth.scopes, "projects:write");
         const project = await ctx.runQuery(internal.api.internal.getProjectById, {
           projectId: args.project_id as Id<"projects">,
+          userId: auth.userId,
         });
         if (!project) return error("Project not found");
         await assertWorkspaceAccess(ctx, auth, project.workspaceId);
@@ -636,6 +645,7 @@ export async function executeTool(
         checkScope(auth.scopes, toolName === "add_issues_to_milestone" ? "issues:write" : "projects:write");
         const milestone = await ctx.runQuery(internal.api.internal.getMilestoneById, {
           milestoneId: args.milestone_id as Id<"milestones">,
+          userId: auth.userId,
         });
         if (!milestone) return error("Milestone not found");
         await assertWorkspaceAccess(ctx, auth, milestone.workspaceId);
@@ -649,7 +659,7 @@ export async function executeTool(
           return success({ milestoneId: milestone._id });
         }
         if (toolName === "delete_milestone") {
-          return success(await ctx.runMutation(internal.api.internal.removeMilestone, { milestoneId: milestone._id }));
+          return success(await ctx.runMutation(internal.api.internal.removeMilestone, { milestoneId: milestone._id, userId: auth.userId }));
         }
 
         const issueIds = args.issue_ids as string[] | undefined;
@@ -682,7 +692,7 @@ export async function executeTool(
         const listTeamsWsId = await resolveWorkspaceId(ctx, auth, args.workspace_id as string | undefined);
         const result = await ctx.runQuery(
           internal.api.internal.listTeams,
-          { workspaceId: listTeamsWsId },
+          { workspaceId: listTeamsWsId, userId: auth.userId },
         );
         return success(result);
       }
@@ -691,7 +701,7 @@ export async function executeTool(
         checkScope(auth.scopes, "teams:read");
         const result = await ctx.runQuery(
           internal.api.internal.getTeamById,
-          { teamId: args.team_id as Id<"teams"> },
+          { teamId: args.team_id as Id<"teams">, userId: auth.userId },
         );
         if (!result) return error("Team not found");
         await assertWorkspaceAccess(ctx, auth, result.workspaceId);
@@ -720,6 +730,7 @@ export async function executeTool(
           internal.api.internal.createLabel,
           {
             workspaceId: createLabelWsId,
+            userId: auth.userId,
             name: args.name as string,
             color: args.color as string,
             teamId: args.team_id as Id<"teams"> | undefined,
@@ -751,6 +762,7 @@ export async function executeTool(
           {
             labelId: args.label_id as Id<"labels">,
             workspaceId: deleteLabelWsId,
+            userId: auth.userId,
           },
         );
         return success({ deleted: true });
@@ -792,6 +804,7 @@ export async function executeTool(
           {
             cycleId: args.cycle_id as Id<"cycles">,
             issueIds: args.issue_ids as Id<"issues">[],
+            userId: auth.userId,
           },
         );
         return success(result);
@@ -818,7 +831,7 @@ export async function executeTool(
         // Get issue to determine workspaceId
         const issue = await ctx.runQuery(
           internal.api.internal.getIssueById,
-          { issueId: commentIssueId },
+          { issueId: commentIssueId, userId: auth.userId },
         );
         if (!issue) return error("Issue not found");
 
@@ -869,7 +882,7 @@ export async function executeTool(
       case "delete_comment": {
         checkScope(auth.scopes, "issues:write");
         const commentId = args.comment_id as Id<"comments">;
-        const comment = await ctx.runQuery(internal.api.internal.getCommentById, { commentId });
+        const comment = await ctx.runQuery(internal.api.internal.getCommentById, { commentId, userId: auth.userId });
         if (!comment) return error("Comment not found");
         await assertWorkspaceAccess(ctx, auth, comment.workspaceId);
         if (toolName === "delete_comment") {
@@ -994,7 +1007,7 @@ export async function executeTool(
         checkScope(auth.scopes, "issues:write");
         const attachment = await ctx.runQuery(
           internal.api.internal.getAttachmentById,
-          { attachmentId: args.attachment_id as Id<"attachments"> },
+          { attachmentId: args.attachment_id as Id<"attachments">, userId: auth.userId },
         );
         if (!attachment) return error("Attachment not found");
         await assertWorkspaceAccess(ctx, auth, attachment.workspaceId);

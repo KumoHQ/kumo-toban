@@ -221,7 +221,7 @@ for (const path of ["web", "api", "team"] as const) {
   await s.asActor.mutation(api.comments.create, { issueId, body: "<p>Hello</p>" });
   assert.equal((await s.notificationsOf(follower)).length, 1);
   if (path === "web") await s.asActor.mutation(api.issues.remove, { issueId });
-  else if (path === "api") await s.t.mutation(internal.api.internal.deleteIssue, { issueId });
+  else if (path === "api") await s.t.mutation(internal.api.internal.deleteIssue, { issueId, userId: actor });
   else {
     await s.t.run(async (ctx) => {
       const membership = await ctx.db.query("workspaceMembers").filter((q) => q.eq(q.field("userId"), actor)).first();

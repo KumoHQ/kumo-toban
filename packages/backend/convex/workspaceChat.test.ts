@@ -178,7 +178,7 @@ await assert.rejects(ana.query(api.issueChatQueries.listMessages, onSecret), /Is
 await assert.rejects(ana.query(api.issueChatQueries.listMessages, { ...onSecret, issueId: ids.login }), /Chat not found/);
 await assert.rejects(ana.mutation(api.issueChatQueries.sendMessage, { issueId: ids.secret, prompt: "hi" }), /Issue not found/);
 // Nobody can point an issue they can see at a chat they can't.
-await assert.rejects(t.mutation(internal.api.internal.updateIssue, { issueId: ids.login, agentThreadId: chat.threadId }), /claim token/);
+await assert.rejects(t.mutation(internal.api.internal.updateIssue, { issueId: ids.login, agentThreadId: chat.threadId, actorId: ids.ana }), /claim token/);
 await assert.rejects(ana.query(api.issueChatQueries.listMessages, { ...onSecret, issueId: ids.login }), /Chat not found/);
 // An automation's claim on an issue stays as it is.
 await assert.rejects(ana.mutation(api.issueChatQueries.sendMessage, { issueId: ids.claimed, prompt: "hi" }), /automation/);
