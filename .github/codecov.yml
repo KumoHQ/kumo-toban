@@ -1,0 +1,13 @@
+# Codecov says how much is tested. It never fails a PR.
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+ignore:
+  - "**/_generated"
+  - "**/*.test.ts"
+  - "packages/backend/coverage-setup.ts"

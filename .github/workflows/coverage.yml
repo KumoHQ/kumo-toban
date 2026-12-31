@@ -1,0 +1,38 @@
+name: Coverage
+
+# Which lines of the server and the phone app the tests run, for Codecov. The web app's
+# screens have no unit tests, so a number for them would say little. Only in the public repo.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  coverage:
+    if: github.repository == 'KumoHQ/kumo-toban'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # tells Codecov who sends the report, so there is no secret to keep
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.19
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: sh test.sh --coverage
+        working-directory: packages/backend
+      - run: bun run test --coverage --coverageReporters=lcovonly
+        working-directory: apps/mobile
+      - name: One report, with paths from the root
+        run: |
+          find packages/backend/coverage -name lcov.info -exec sed 's|^SF:|SF:packages/backend/convex/|' {} + > coverage.lcov
+          sed 's|^SF:|SF:apps/mobile/|' apps/mobile/coverage/lcov.info >> coverage.lcov
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          files: coverage.lcov
+          disable_search: true

@@ -1,0 +1,7 @@
+contact_links:
+  - name: Question
+    url: https://github.com/KumoHQ/kumo-toban/discussions
+    about: Ask how something works, or show what you made.
+  - name: Security problem
+    url: https://github.com/KumoHQ/kumo-toban/security/advisories/new
+    about: Report it privately. Only the maintainers see it.

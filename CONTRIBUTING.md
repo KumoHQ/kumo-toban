@@ -1,6 +1,6 @@
 # Working on Kumo Toban
 
-Bug reports and ideas are welcome: open an issue. We can't take code from outside yet, because the agreement that contributors will sign isn't ready. You are free to change your own copy under [its licence](LICENSE).
+Bug reports and ideas are welcome: open an issue. We can't take code from outside yet, because the agreement that contributors will sign isn't ready. You are free to change your own copy under [its licence](LICENSE). Everyone here keeps to the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Run it from source
 
