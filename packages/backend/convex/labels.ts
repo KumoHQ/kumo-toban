@@ -8,6 +8,7 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { withWorkspaceAccess } from "./lib/auth";
+import { sightOf, visibleLabels } from "./lib/visibility";
 
 // ─── Queries ──────────────────────────────────────────────────────────────
 
@@ -20,21 +21,11 @@ export const list = query({
     teamId: v.optional(v.id("teams")),
   },
   handler: async (ctx, args) => {
-    await withWorkspaceAccess(ctx, args.workspaceId, {
+    const { user } = await withWorkspaceAccess(ctx, args.workspaceId, {
       requireRole: "viewer",
     });
 
-    if (args.teamId) {
-      return await ctx.db
-        .query("labels")
-        .withIndex("by_team", (q) => q.eq("teamId", args.teamId!))
-        .collect();
-    }
-
-    return await ctx.db
-      .query("labels")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
-      .collect();
+    return await visibleLabels(ctx, user._id, args.workspaceId, args.teamId);
   },
 });
 
@@ -52,14 +43,15 @@ export const create = mutation({
     teamId: v.optional(v.id("teams")),
   },
   handler: async (ctx, args) => {
-    await withWorkspaceAccess(ctx, args.workspaceId, {
+    const { user } = await withWorkspaceAccess(ctx, args.workspaceId, {
       requireRole: "member",
     });
 
     // If team-scoped, verify team belongs to workspace
     if (args.teamId) {
       const team = await ctx.db.get(args.teamId);
-      if (!team || team.workspaceId !== args.workspaceId) {
+      const sight = await sightOf(ctx, user._id, args.workspaceId);
+      if (team?.workspaceId !== args.workspaceId || !(await sight.team(team))) {
         throw new ConvexError("Team not found in this workspace");
       }
     }
@@ -91,9 +83,10 @@ export const update = mutation({
       throw new ConvexError("Label not found");
     }
 
-    await withWorkspaceAccess(ctx, label.workspaceId, {
-      requireRole: "member",
-    });
+    const { user } = await withWorkspaceAccess(ctx, label.workspaceId);
+    const sight = await sightOf(ctx, user._id, label.workspaceId);
+    if (!(await sight.ofTeam(label))) throw new ConvexError("Label not found");
+    sight.requireRole("member");
 
     const updates: Record<string, string> = {};
 

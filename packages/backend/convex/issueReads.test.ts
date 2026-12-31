@@ -211,7 +211,7 @@ assert.deepEqual(
   "a Secret member and the Hidden roadmap lead see them all",
 );
 assert.deepEqual(await asMe.query(api.issueRelations.listForPhone, { issueId: ids.sec1 }), [], "a hidden issue's relations: none");
-assert.equal((await asMe.query(api.issueRelations.listByIssue, { issueId: ids.dev1 })).length, 4, "the web's listByIssue is unchanged");
+assert.equal((await asMe.query(api.issueRelations.listByIssue, { issueId: ids.dev1 })).length, 2, "the web's list hides them too");
 
 // ─── search ───────────────────────────────────────────────────────────────
 const search = (as: typeof asMe, query: string, limit?: number) =>

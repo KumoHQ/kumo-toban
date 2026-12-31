@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation, internalMutation, internalAction, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { withWorkspaceAccess } from "./lib/auth";
+import { visibleIssue, visibleIssueOrThrow } from "./lib/visibility";
 
 const stepStatusValidator = v.union(
   v.literal("pending"),
@@ -15,10 +15,7 @@ const stepStatusValidator = v.union(
 export const listByIssue = query({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) return [];
-
-    await withWorkspaceAccess(ctx, issue.workspaceId, { requireRole: "viewer" });
+    if (!(await visibleIssue(ctx, args.issueId))) return [];
 
     const runs = await ctx.db
       .query("testRuns")
@@ -57,9 +54,8 @@ export const getSteps = query({
   args: { testRunId: v.id("testRuns") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.testRunId);
-    if (!run) return [];
-
-    const { role } = await withWorkspaceAccess(ctx, run.workspaceId, { requireRole: "viewer" });
+    const found = run && (await visibleIssue(ctx, run.issueId));
+    if (!found) return [];
 
     const steps = await ctx.db
       .query("testRunSteps")
@@ -82,7 +78,7 @@ export const getSteps = query({
           );
         }
         // Both can repeat what the test typed, such as a test login: see environments.list.
-        const typed = role === "viewer" ? { actions: undefined, errorMessage: undefined } : {};
+        const typed = found.role === "viewer" ? { actions: undefined, errorMessage: undefined } : {};
         return { ...step, ...typed, screenshotUrl, diffImageUrl };
       }),
     );
@@ -104,15 +100,10 @@ export const create = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) throw new ConvexError("Issue not found");
-
-    const { user } = await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    const { issue, user } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     const env = await ctx.db.get(args.environmentId);
-    if (!env) throw new ConvexError("Environment not found");
+    if (env?.workspaceId !== issue.workspaceId) throw new ConvexError("Environment not found");
 
     // Create the test run
     const testRunId = await ctx.db.insert("testRuns", {
@@ -223,20 +214,8 @@ export const getRecordingUrl = query({
   args: { testRunId: v.id("testRuns") },
   handler: async (ctx, args) => {
     const run = await ctx.db.get(args.testRunId);
-    if (!run) return null;
-
-    await withWorkspaceAccess(ctx, run.workspaceId, { requireRole: "viewer" });
-
-    if (!run.recordingStorageId) return null;
+    if (!run?.recordingStorageId || !(await visibleIssue(ctx, run.issueId))) return null;
     return await ctx.storage.getUrl(run.recordingStorageId);
-  },
-});
-
-// Generate upload URL (for runner to upload screenshots/recordings)
-export const generateUploadUrl = mutation({
-  args: {},
-  handler: async (ctx) => {
-    return await ctx.storage.generateUploadUrl();
   },
 });
 

@@ -146,6 +146,34 @@ await as("staff").mutation(api.issues.update, { issueId: ids.dev3, projectId: nu
 const cleared = await getIssue(ids.dev3);
 for (const field of Object.keys(fields)) assert.equal(field in cleared, false, `null removes ${field}`);
 
+// ─── A milestone is one of the issue's Project ─────────────────────────────
+{
+  const { projectId, milestoneId } = fields;
+  const update = (changes: object) => as("staff").mutation(api.issues.update, { issueId: ids.dev3, ...changes });
+  await update({ projectId, milestoneId });
+  await update({ projectId });
+  assert.equal((await getIssue(ids.dev3)).milestoneId, milestoneId, "the same Project keeps it");
+  const other = await t.run((ctx) => ctx.db.insert("projects", { workspaceId: ids.workspaceId, name: "Q", status: "planned", isPrivate: false }));
+  await update({ projectId: other }); // what the phone sends
+  assert.equal((await getIssue(ids.dev3)).milestoneId, undefined, "leaving the Project leaves it");
+  const last = (await as("staff").query(api.activities.listByIssue, { issueId: ids.dev3 })).pop();
+  assert.deepEqual([last?.field, last?.oldValue, last?.newValue], ["milestoneId", "M", undefined], "and says so");
+
+  const belongs = /belongs to another project/;
+  await assert.rejects(update({ milestoneId }), belongs);
+  await assert.rejects(update({ projectId: null, milestoneId }), belongs);
+  const create = (changes: object) => as("staff").mutation(api.issues.create, { workspaceId: ids.workspaceId, teamId: ids.devTeam, title: "x", ...changes });
+  await assert.rejects(create({ milestoneId }), belongs);
+  await assert.rejects(create({ milestoneId, projectId: other }), belongs);
+  await update({ projectId, milestoneId });
+  assert.equal((await getIssue(ids.dev3)).milestoneId, milestoneId, "both at once");
+  await update({ projectId: null });
+  assert.equal((await getIssue(ids.dev3)).milestoneId, undefined, "nor without a Project");
+  await update({ projectId, milestoneId });
+  await t.mutation(internal.api.internal.updateIssue, { issueId: ids.dev3, actorId: ids.admin, projectId: other });
+  assert.equal((await getIssue(ids.dev3)).milestoneId, undefined, "with a key too");
+}
+
 // ─── What an issue points at is in its own workspace ──────────────────────
 {
   const elsewhere = await t.run(async (ctx) => {

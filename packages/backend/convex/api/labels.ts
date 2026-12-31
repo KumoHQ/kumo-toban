@@ -30,6 +30,7 @@ export async function listLabels(ctx: ActionCtx, request: Request): Promise<Resp
 
     const labels = await ctx.runQuery(internal.api.internal.listLabels, {
       workspaceId: workspaceId as Id<"workspaces">,
+      userId: auth.userId,
       teamId: teamId ? (teamId as Id<"teams">) : undefined,
     });
 

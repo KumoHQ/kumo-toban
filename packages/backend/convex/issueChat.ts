@@ -34,7 +34,7 @@ export const generateResponseAsync = internalAction({
     // 1. Assemble issue context
     const context = await ctx.runQuery(
       internal.issueChatQueries.getIssueContext,
-      { issueId: args.issueId },
+      { issueId: args.issueId, userId: args.userId },
     );
 
     // 2. Get GitHub token (if available)

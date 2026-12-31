@@ -21,19 +21,23 @@ import { internalMutation, internalQuery, mutation, query } from "./_generated/s
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { isClaimToken } from "./lib/chatThread";
-import { visibleIssueOrThrow } from "./lib/visibility";
+import { onlyVisible, sightOf, visibleIssueOrThrow } from "./lib/visibility";
 
 // ─── Context Assembly ──────────────────────────────────────────────────────
 
 /**
- * Gather all context the AI agent needs for a given issue.
+ * Gather all context the AI agent needs for a given issue, without the linked
+ * issues that the person asking (`userId`) can't see.
  * Called by the internalAction before building the system prompt.
  */
 export const getIssueContext = internalQuery({
-  args: { issueId: v.id("issues") },
+  args: { issueId: v.id("issues"), userId: v.id("users") },
   handler: async (ctx, args) => {
     const issue = await ctx.db.get(args.issueId);
     if (!issue) throw new Error("Issue not found");
+    const sight = await sightOf(ctx, args.userId, issue.workspaceId);
+    // Again here: they may have lost sight of it since they asked.
+    if (!(await sight.issue(issue))) throw new Error("Issue not found");
 
     // Team
     const team = await ctx.db.get(issue.teamId);
@@ -65,7 +69,7 @@ export const getIssueContext = internalQuery({
     let parentIssue = null;
     if (issue.parentIssueId) {
       const parent = await ctx.db.get(issue.parentIssueId);
-      if (parent) {
+      if (parent && (await sight.issue(parent))) {
         parentIssue = {
           identifier: parent.identifier,
           title: parent.title,
@@ -79,7 +83,7 @@ export const getIssueContext = internalQuery({
       .withIndex("by_parent", (q) => q.eq("parentIssueId", args.issueId))
       .collect();
     const subIssues = await Promise.all(
-      subIssueRows.map(async (si) => {
+      (await onlyVisible(subIssueRows, sight.issue)).map(async (si) => {
         return {
           identifier: si.identifier,
           title: si.title,
@@ -96,7 +100,7 @@ export const getIssueContext = internalQuery({
     const relatedIssues = await Promise.all(
       relationRows.map(async (rel) => {
         const related = await ctx.db.get(rel.relatedIssueId);
-        if (!related) return null;
+        if (!related || !(await sight.issue(related))) return null;
         return {
           identifier: related.identifier,
           title: related.title,

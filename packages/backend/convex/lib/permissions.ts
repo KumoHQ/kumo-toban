@@ -132,6 +132,11 @@ export function canEditIssue(
   return false;
 }
 
+/** Admins and owners delete any issue, a member only one they created. */
+export function canDeleteIssue(role: WorkspaceRole, userId: string, issue: { creatorId: string }): boolean {
+  return ROLE_LEVELS[role] >= ROLE_LEVELS.admin || (role === "member" && issue.creatorId === userId);
+}
+
 /**
  * Throws unless `canEditIssue` allows the edit. The one edit rule for
  * `issues.update`, `issues.bulkUpdate`, `issues.bulkMoveToTeam` and `checklists.toggleItem`,

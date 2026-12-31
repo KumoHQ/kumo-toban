@@ -60,6 +60,7 @@ import type * as lib_chatThread from "../lib/chatThread.js";
 import type * as lib_commentMedia from "../lib/commentMedia.js";
 import type * as lib_crew from "../lib/crew.js";
 import type * as lib_dates from "../lib/dates.js";
+import type * as lib_deleteIssue from "../lib/deleteIssue.js";
 import type * as lib_discordMarkdown from "../lib/discordMarkdown.js";
 import type * as lib_email from "../lib/email.js";
 import type * as lib_emailHtml from "../lib/emailHtml.js";
@@ -175,6 +176,7 @@ declare const fullApi: ApiFromModules<{
   "lib/commentMedia": typeof lib_commentMedia;
   "lib/crew": typeof lib_crew;
   "lib/dates": typeof lib_dates;
+  "lib/deleteIssue": typeof lib_deleteIssue;
   "lib/discordMarkdown": typeof lib_discordMarkdown;
   "lib/email": typeof lib_email;
   "lib/emailHtml": typeof lib_emailHtml;

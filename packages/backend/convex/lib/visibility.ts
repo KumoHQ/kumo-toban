@@ -18,6 +18,11 @@ import type { WorkspaceRole } from "./permissions";
 import { ROLE_LEVELS } from "./permissions";
 import { isStaff } from "./platformRoles";
 
+/** After the visibility check, so what is hidden never answers "Insufficient permissions". */
+function assertRole(role: WorkspaceRole, needed: WorkspaceRole = "viewer") {
+  if (ROLE_LEVELS[role] < ROLE_LEVELS[needed]) throw new ConvexError(`Insufficient permissions: requires "${needed}" role`);
+}
+
 // ─── Team Visibility ──────────────────────────────────────────────────────
 
 /**
@@ -135,9 +140,7 @@ export async function visibleProject(
 export async function visibleProjectOrThrow(ctx: QueryCtx, projectId: Id<"projects">, requireRole: WorkspaceRole) {
   const found = await visibleProject(ctx, projectId);
   if (!found) throw new ConvexError("Project not found");
-  if (ROLE_LEVELS[found.role] < ROLE_LEVELS[requireRole]) {
-    throw new ConvexError(`Insufficient permissions: requires "${requireRole}" role`);
-  }
+  assertRole(found.role, requireRole);
   return found;
 }
 
@@ -179,47 +182,91 @@ export function issueVisibility(
 }
 
 /**
- * Throws unless the signed-in user can see the issue (workspace, then
- * issueVisibility) and, when given, holds `requireRole`. A hidden issue throws
- * the same "Issue not found" as a missing one.
+ * An issue the signed-in user can see (workspace, then issueVisibility), or
+ * null when it is missing or hidden from them. `isVisible` is for the other
+ * issues of its workspace, archived ones included.
  */
+export async function visibleIssue(ctx: QueryCtx, issueId: Id<"issues">) {
+  const issue = await ctx.db.get(issueId);
+  if (!issue) return null;
+  const { user, role } = await withWorkspaceAccess(ctx, issue.workspaceId);
+  const isVisible = issueVisibility(ctx, user, role, { includeArchived: true });
+  return (await isVisible(issue)) ? { issue, user, role, isVisible } : null;
+}
+
+/** The same, or a throw. A hidden issue throws the same "Issue not found" as a missing one. */
 export async function visibleIssueOrThrow(
   ctx: QueryCtx,
   issueId: Id<"issues">,
   options: { requireRole?: WorkspaceRole } = {},
-): Promise<{ issue: Doc<"issues">; user: Doc<"users">; role: WorkspaceRole }> {
-  const issue = await ctx.db.get(issueId);
-  if (!issue) throw new ConvexError("Issue not found");
-  const { user, role } = await withWorkspaceAccess(ctx, issue.workspaceId);
-  if (!(await issueVisibility(ctx, user, role, { includeArchived: true })(issue))) throw new ConvexError("Issue not found");
-  // After the visibility check, so a hidden issue never answers "Insufficient permissions".
-  const { requireRole } = options;
-  if (requireRole && ROLE_LEVELS[role] < ROLE_LEVELS[requireRole]) {
-    throw new ConvexError(`Insufficient permissions: requires "${requireRole}" role`);
-  }
-  return { issue, user, role };
+) {
+  const found = await visibleIssue(ctx, issueId);
+  if (!found) throw new ConvexError("Issue not found");
+  assertRole(found.role, options.requireRole);
+  return found;
+}
+
+const PARTS = { attachments: "Attachment", checklists: "Checklist", comments: "Comment", issueRelations: "Relation" } as const;
+
+/** Something that belongs to an issue, for a write: on a hidden issue it throws the same "Comment not found" as a missing one. */
+export async function visiblePartOrThrow<T extends keyof typeof PARTS>(ctx: QueryCtx, table: T, id: Id<T>) {
+  const part = (await ctx.db.get(id)) as (Doc<T> & { issueId: Id<"issues"> }) | null;
+  const found = part && (await visibleIssue(ctx, part.issueId));
+  if (!found) throw new ConvexError(`${PARTS[table]} not found`);
+  assertRole(found.role, "member");
+  return { ...found, part };
+}
+
+/** `issues` without the ID of a parent that `isVisible` hides. */
+export async function withoutHiddenParents<T extends Doc<"issues">>(
+  ctx: QueryCtx,
+  isVisible: (issue: Doc<"issues">) => Promise<boolean>,
+  issues: T[],
+): Promise<T[]> {
+  const parentIds = [...new Set(issues.flatMap((issue) => issue.parentIssueId ?? []))];
+  const parents = (await Promise.all(parentIds.map((id) => ctx.db.get(id)))).filter((parent) => parent !== null);
+  const shown = new Set((await onlyVisible(parents, isVisible)).map((parent) => parent._id));
+  return issues.map((issue) =>
+    issue.parentIssueId && !shown.has(issue.parentIssueId) ? { ...issue, parentIssueId: undefined } : issue,
+  );
 }
 
 /**
- * What `userId` may see and do in a workspace, for a call made on their behalf
- * (MCP, the REST API, upload links), whose caller has already checked the
- * workspace. Someone no longer in it counts as a viewer. `issue` counts
+ * What `userId` may see and do in a workspace, for a caller that has already
+ * checked the workspace itself: the app, or a call made on their behalf (MCP,
+ * the REST API, upload links). Someone no longer in it counts as a viewer. `issue` counts
  * archived issues and caches, so build one per call.
  */
 export async function sightOf(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">) {
   const user = await ctx.db.get(userId);
   if (!user) throw new ConvexError("User not found");
   const role = (await workspaceRoleFor(ctx, user, workspaceId)) ?? "viewer";
+  const team = (team: Doc<"teams">) => canAccessTeam(ctx, team, userId, user.platformRole, role);
   return {
     role,
-    team: (team: Doc<"teams">) => canAccessTeam(ctx, team, userId, user.platformRole, role),
+    team,
+    /**
+     * A label or view of a Team is seen by who sees the Team. A deleted Team may have been private, so what it
+     * left is for admins. The labels on an issue aren't checked with this: they are part of what it shows.
+     */
+    ofTeam: async ({ teamId }: { teamId?: Id<"teams"> }) => {
+      const of = teamId && (await ctx.db.get(teamId));
+      return of ? await team(of) : !teamId || ROLE_LEVELS[role] >= ROLE_LEVELS.admin;
+    },
     project: (project: Doc<"projects">) => canAccessProject(ctx, project, userId, user.platformRole, role),
     issue: issueVisibility(ctx, user, role, { includeArchived: true }),
     /** Throws unless they hold this role or a higher one. */
-    requireRole(needed: WorkspaceRole) {
-      if (ROLE_LEVELS[role] < ROLE_LEVELS[needed]) throw new ConvexError(`Insufficient permissions: requires "${needed}" role`);
-    },
+    requireRole: (needed: WorkspaceRole) => assertRole(role, needed),
   };
+}
+
+/** The labels `userId` sees in a workspace, or in one of its Teams. */
+export async function visibleLabels(ctx: QueryCtx, userId: Id<"users">, workspaceId: Id<"workspaces">, teamId?: Id<"teams">) {
+  const labels = teamId
+    ? await ctx.db.query("labels").withIndex("by_team", (q) => q.eq("teamId", teamId)).collect()
+    : await ctx.db.query("labels").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect();
+  // The Team may be another workspace's.
+  return await onlyVisible(labels.filter((label) => label.workspaceId === workspaceId), (await sightOf(ctx, userId, workspaceId)).ofTeam);
 }
 
 /** visibleIssueOrThrow for a write made on behalf of `userId`. */

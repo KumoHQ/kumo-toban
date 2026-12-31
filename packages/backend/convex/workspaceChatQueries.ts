@@ -12,7 +12,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { workspaceRoleFor } from "./lib/auth";
 import { issueByIdentifier, workflowStateLookup } from "./lib/issueReads";
 import { holderOf } from "./lib/roles";
-import { canAccessProject, canAccessTeam, issueVisibility } from "./lib/visibility";
+import { canAccessProject, canAccessTeam, issueVisibility, visibleLabels } from "./lib/visibility";
 
 const readerArgs = { workspaceId: v.id("workspaces"), userId: v.id("users") };
 
@@ -127,10 +127,7 @@ export const getWorkspaceOverview = internalQuery({
       .collect();
 
     // Labels
-    const labels = await ctx.db
-      .query("labels")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
-      .collect();
+    const labels = await visibleLabels(ctx, user._id, args.workspaceId);
 
     // Members
     const memberRows = await ctx.db

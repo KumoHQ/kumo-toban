@@ -263,16 +263,7 @@ export const update = mutation({
     isPrivate: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
-    if (!project) {
-      throw new ConvexError("Project not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(
-      ctx,
-      project.workspaceId,
-      { requireRole: "member" },
-    );
+    const { project, user, role } = await visibleProjectOrThrow(ctx, args.projectId, "member");
 
     // Members can only update if they are the project lead
     if (
@@ -596,16 +587,7 @@ export const addMember = mutation({
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
-    if (!project) {
-      throw new ConvexError("Project not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(
-      ctx,
-      project.workspaceId,
-      { requireRole: "member" },
-    );
+    const { project, user, role } = await visibleProjectOrThrow(ctx, args.projectId, "member");
 
     // Only admins, owners, or the project lead can add members
     if (role === "member" && project.leadId !== user._id) {
@@ -659,16 +641,7 @@ export const removeMember = mutation({
     userId: v.id("users"),
   },
   handler: async (ctx, args) => {
-    const project = await ctx.db.get(args.projectId);
-    if (!project) {
-      throw new ConvexError("Project not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(
-      ctx,
-      project.workspaceId,
-      { requireRole: "member" },
-    );
+    const { project, user, role } = await visibleProjectOrThrow(ctx, args.projectId, "member");
 
     if (role === "member" && project.leadId !== user._id) {
       throw new ConvexError(

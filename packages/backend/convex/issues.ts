@@ -11,12 +11,16 @@ import { ConvexError, v } from "convex/values";
 import { query, mutation, internalMutation, type MutationCtx } from "./_generated/server";
 import type { Id, Doc } from "./_generated/dataModel";
 import { withWorkspaceAccess, getAuthenticatedUser, resolveAvatarUrl, canAccessWorkspace } from "./lib/auth";
-import { assertCanEditIssue, canEditIssue, ROLE_LEVELS } from "./lib/permissions";
+import { assertCanEditIssue, canDeleteIssue, canEditIssue, ROLE_LEVELS } from "./lib/permissions";
+import { deleteIssueRows } from "./lib/deleteIssue";
 import { allocateIdentifier } from "./lib/identifier";
-import { assertInWorkspace } from "./lib/issuePointers";
+import { assertPointers } from "./lib/issuePointers";
 import { issueByIdentifier, slimIssueRows, workflowStateLookup } from "./lib/issueReads";
 import { isStaff } from "./lib/platformRoles";
-import { filterVisibleIssues, hiddenDashboardWorkspaceIds, issueVisibility } from "./lib/visibility";
+import {
+  canAccessTeam, filterVisibleIssues, hiddenDashboardWorkspaceIds, issueVisibility, onlyVisible, sightOf, visibleIssueOrThrow,
+  withoutHiddenParents,
+} from "./lib/visibility";
 import { ROLE_FIELDS } from "./lib/roles";
 import { sanitizeHtml } from "./lib/sanitizeHtml";
 import {
@@ -25,7 +29,6 @@ import {
   notifyAssigned,
   notifyUpdated,
   ensureSubscription,
-  deleteIssueNotifications,
 } from "./activities";
 
 /** Issues point at their state by name: with a name the team doesn't have, an issue is in no column. */
@@ -197,7 +200,8 @@ export const list = query({
     const teamCache = new Map<string, Doc<"teams"> | null>();
     const milestoneCache = new Map<string, Doc<"milestones"> | null>();
 
-    // Batch-fetch parent issue identifiers
+    // Batch-fetch parent issue identifiers; a parent the caller can't see is left out
+    const isVisible = issueVisibility(ctx, user, role, { includeArchived: true });
     const parentIssueIds = new Set<string>();
     for (const issue of visible) {
       if (issue.parentIssueId) {
@@ -207,7 +211,7 @@ export const list = query({
     const parentIdentifiers = new Map<string, string>();
     for (const pid of parentIssueIds) {
       const parentDoc = await ctx.db.get(pid as Id<"issues">);
-      if (parentDoc) {
+      if (parentDoc && (await isVisible(parentDoc))) {
         let parentTeam = teamCache.get(parentDoc.teamId);
         if (parentTeam === undefined) {
           parentTeam = await ctx.db.get(parentDoc.teamId);
@@ -253,9 +257,10 @@ export const list = query({
           // For the status mark, and for who has it (lib/roles.ts).
           statusType: state?.type,
           statusRole: state?.role,
-          parentIssueIdentifier: issue.parentIssueId
-            ? parentIdentifiers.get(issue.parentIssueId as string)
-            : undefined,
+          ...(issue.parentIssueId && {
+            parentIssueId: parentIdentifiers.has(issue.parentIssueId) ? issue.parentIssueId : undefined,
+            parentIssueIdentifier: parentIdentifiers.get(issue.parentIssueId),
+          }),
         };
       }),
     );
@@ -365,12 +370,8 @@ export const listAll = query({
 export const getById = query({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId);
+    const { issue: found, isVisible } = await visibleIssueOrThrow(ctx, args.issueId);
+    const issue = (await withoutHiddenParents(ctx, isVisible, [found]))[0]!;
 
     // Team for identifier
     const identifier = issue.identifier;
@@ -386,10 +387,13 @@ export const getById = query({
     ).filter(Boolean);
 
     // Sub-issue count
-    const subIssues = await ctx.db
-      .query("issues")
-      .withIndex("by_parent", (q) => q.eq("parentIssueId", args.issueId))
-      .collect();
+    const subIssues = await onlyVisible(
+      await ctx.db
+        .query("issues")
+        .withIndex("by_parent", (q) => q.eq("parentIssueId", args.issueId))
+        .collect(),
+      isVisible,
+    );
 
     // Resolve role-based assignees
     async function resolveUser(userId: Id<"users"> | undefined) {
@@ -439,14 +443,15 @@ export const getByIdentifier = query({
     identifier: v.string(),
   },
   handler: async (ctx, args) => {
-    await withWorkspaceAccess(ctx, args.workspaceId);
+    const { user, role } = await withWorkspaceAccess(ctx, args.workspaceId);
 
     const issue = await issueByIdentifier(ctx, args.workspaceId, args.identifier);
-    if (!issue) {
+    const isVisible = issueVisibility(ctx, user, role, { includeArchived: true });
+    if (!issue || !(await isVisible(issue))) {
       throw new ConvexError(`Issue ${args.identifier.toUpperCase()} not found`);
     }
 
-    return issue;
+    return (await withoutHiddenParents(ctx, isVisible, [issue]))[0]!;
   },
 });
 
@@ -464,10 +469,11 @@ export const findByIdentifier = query({
     const issue = await issueByIdentifier(ctx, args.workspaceId, args.identifier);
     // The phone jumps to a typed identifier: it must not open an issue in a
     // private Team or Project the caller can't see.
-    if (!issue || !(await issueVisibility(ctx, user, role, { includeArchived: true })(issue))) {
+    const isVisible = issueVisibility(ctx, user, role, { includeArchived: true });
+    if (!issue || !(await isVisible(issue))) {
       return null;
     }
-    return issue;
+    return (await withoutHiddenParents(ctx, isVisible, [issue]))[0]!;
   },
 });
 
@@ -616,10 +622,11 @@ export const create = mutation({
 
     // Verify team belongs to workspace
     const team = await ctx.db.get(args.teamId);
-    if (!team || team.workspaceId !== args.workspaceId) {
+    const sight = await sightOf(ctx, user._id, args.workspaceId);
+    if (!team || team.workspaceId !== args.workspaceId || !(await sight.team(team))) {
       throw new ConvexError("Team not found in this workspace");
     }
-    await assertInWorkspace(ctx, args.workspaceId, args);
+    await assertPointers(ctx, sight, args.workspaceId, args);
 
     // Numbered per workspace, not per team, so the identifier survives a move
     const { identifier, number: newNumber } = await allocateIdentifier(
@@ -797,16 +804,7 @@ export const update = mutation({
     labelIds: v.optional(v.array(v.id("labels"))),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(
-      ctx,
-      issue.workspaceId,
-      { requireRole: "member" },
-    );
+    const { issue, user, role } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     // Labelling is triage, not editing: any workspace member may relabel any
     // issue, so a label-only update skips the creator/assignee gate below.
@@ -815,7 +813,7 @@ export const update = mutation({
 
     // Permission check: members can only edit issues they created or hold a Role on
     if (!labelsOnly) assertCanEditIssue(role, user, issue);
-    await assertInWorkspace(ctx, issue.workspaceId, args);
+    await assertPointers(ctx, await sightOf(ctx, user._id, issue.workspaceId), issue.workspaceId, args);
 
     // Build updates and log field changes
     const updates: Record<string, unknown> = {};
@@ -908,9 +906,11 @@ export const update = mutation({
       }
     }
 
-    if (args.milestoneId !== undefined) {
+    // An issue leaving its Project leaves its milestone.
+    const milestoneId = "projectId" in updates ? (args.milestoneId ?? null) : args.milestoneId;
+    if (milestoneId !== undefined) {
       const oldMilestone = issue.milestoneId ?? undefined;
-      const newMilestone = args.milestoneId ?? undefined;
+      const newMilestone = milestoneId ?? undefined;
 
       if (oldMilestone !== newMilestone) {
         const oldName = oldMilestone ? (await ctx.db.get(oldMilestone))?.name : undefined;
@@ -1095,95 +1095,12 @@ export const update = mutation({
 export const remove = mutation({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
-
-    // Only admins or the issue creator can delete
-    const isAdmin = role === "admin" || role === "owner";
-    const isCreator = issue.creatorId === user._id;
-    if (!isAdmin && !isCreator) {
+    const { issue, user, role } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
+    if (!canDeleteIssue(role, user._id, issue)) {
       throw new ConvexError("Only admins or the issue creator can delete issues");
     }
 
-    // Detach child issues (clear their parentIssueId)
-    const childIssues = await ctx.db
-      .query("issues")
-      .withIndex("by_parent", (q) => q.eq("parentIssueId", args.issueId))
-      .collect();
-    for (const child of childIssues) {
-      await ctx.db.patch(child._id, { parentIssueId: undefined });
-    }
-
-    // Cascade: issueLabels
-    const issueLabels = await ctx.db
-      .query("issueLabels")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(issueLabels.map((il) => ctx.db.delete(il._id)));
-
-    // Cascade: issueRelations (both directions)
-    const relationsFrom = await ctx.db
-      .query("issueRelations")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    const relationsTo = await ctx.db
-      .query("issueRelations")
-      .withIndex("by_related", (q) => q.eq("relatedIssueId", args.issueId))
-      .collect();
-    await Promise.all(
-      [...relationsFrom, ...relationsTo].map((r) => ctx.db.delete(r._id)),
-    );
-
-    // Cascade: comments
-    const comments = await ctx.db
-      .query("comments")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(comments.map((c) => ctx.db.delete(c._id)));
-
-    // Cascade: activities
-    const activities = await ctx.db
-      .query("activities")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(activities.map((a) => ctx.db.delete(a._id)));
-
-    // Cascade: issueSubscriptions
-    const subscriptions = await ctx.db
-      .query("issueSubscriptions")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(subscriptions.map((s) => ctx.db.delete(s._id)));
-
-    await deleteIssueNotifications(ctx, args.issueId);
-
-    // Cascade: checklists
-    const checklists = await ctx.db
-      .query("checklists")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(checklists.map((c) => ctx.db.delete(c._id)));
-
-    // Cascade: attachments (also delete storage)
-    const attachments = await ctx.db
-      .query("attachments")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(
-      attachments.map(async (a) => {
-        if (a.storageId) await ctx.storage.delete(a.storageId);
-        await ctx.db.delete(a._id);
-      }),
-    );
-
-    // Delete the issue
-    await ctx.db.delete(args.issueId);
+    await deleteIssueRows(ctx, args.issueId);
 
     return null;
   },
@@ -1195,14 +1112,7 @@ export const remove = mutation({
 export const archive = mutation({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     await ctx.db.patch(args.issueId, { isArchived: true });
     return null;
@@ -1215,14 +1125,7 @@ export const archive = mutation({
 export const unarchive = mutation({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     await ctx.db.patch(args.issueId, { isArchived: false });
     return null;
@@ -1239,14 +1142,7 @@ export const updateSortOrder = mutation({
     sortOrder: v.number(),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     await ctx.db.patch(args.issueId, {
       sortOrder: args.sortOrder,
@@ -1270,14 +1166,7 @@ export const updateSortOrder = mutation({
 export const renumberChildren = mutation({
   args: { parentIssueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const parent = await ctx.db.get(args.parentIssueId);
-    if (!parent) {
-      throw new ConvexError("Parent issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, parent.workspaceId, {
-      requireRole: "member",
-    });
+    await visibleIssueOrThrow(ctx, args.parentIssueId, { requireRole: "member" });
 
     const children = await ctx.db
       .query("issues")
@@ -1316,25 +1205,11 @@ export const moveToProject = mutation({
     projectId: v.optional(v.id("projects")),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    const { user } = await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    const { issue, user } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
+    await assertPointers(ctx, await sightOf(ctx, user._id, issue.workspaceId), issue.workspaceId, { projectId: args.projectId });
 
     const oldProjectId = issue.projectId ?? undefined;
     const newProjectId = args.projectId;
-
-    // Verify new project belongs to same workspace
-    if (newProjectId) {
-      const project = await ctx.db.get(newProjectId);
-      if (!project || project.workspaceId !== issue.workspaceId) {
-        throw new ConvexError("Project not found in this workspace");
-      }
-    }
 
     const oldProjName = oldProjectId ? (await ctx.db.get(oldProjectId))?.name : undefined;
     const newProjName = newProjectId ? (await ctx.db.get(newProjectId))?.name : undefined;
@@ -1372,23 +1247,21 @@ export const moveToTeam = mutation({
     targetStatus: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
+    const { issue, user, role } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     if (issue.teamId === args.targetTeamId) {
       throw new ConvexError("Issue is already in this team");
     }
 
-    const { user, role } = await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
     assertCanEditIssue(role, user, issue);
 
     // Verify target team belongs to same workspace
     const targetTeam = await ctx.db.get(args.targetTeamId);
-    if (!targetTeam || targetTeam.workspaceId !== issue.workspaceId) {
+    if (
+      !targetTeam ||
+      targetTeam.workspaceId !== issue.workspaceId ||
+      !(await canAccessTeam(ctx, targetTeam, user._id, user.platformRole, role))
+    ) {
       throw new ConvexError("Target team not found in this workspace");
     }
 
@@ -1486,11 +1359,13 @@ export const bulkMoveToTeam = mutation({
     const targetTeam = await ctx.db.get(args.targetTeamId);
     if (!targetTeam) throw new ConvexError("Target team not found");
 
-    const { user, role } = await withWorkspaceAccess(ctx, targetTeam.workspaceId, {
-      requireRole: "member",
-    });
+    const { user, role } = await withWorkspaceAccess(ctx, targetTeam.workspaceId);
+    const sight = await sightOf(ctx, user._id, targetTeam.workspaceId);
+    if (!(await sight.team(targetTeam))) throw new ConvexError("Target team not found");
+    sight.requireRole("member");
 
     // Validate everything up front so nothing moves unless all of it can.
+    const isVisible = issueVisibility(ctx, user, role, { includeArchived: true });
     const toMove: Doc<"issues">[] = [];
     let skipped = 0;
     for (const issueId of args.issueIds) {
@@ -1501,6 +1376,7 @@ export const bulkMoveToTeam = mutation({
           "Every issue must belong to the same workspace as the target team",
         );
       }
+      if (!(await isVisible(issue))) throw new ConvexError("Issue not found");
       if (issue.teamId === args.targetTeamId) {
         skipped++;
         continue;
@@ -1700,6 +1576,7 @@ export const bulkUpdate = mutation({
 
     // Every id is verified, not just the first. Checking one and trusting the
     // rest lets a caller update issues in a workspace they cannot access.
+    const isVisible = issueVisibility(ctx, user, role, { includeArchived: true });
     const issues: Doc<"issues">[] = [];
     for (const issueId of new Set(args.issueIds)) {
       const issue = await ctx.db.get(issueId);
@@ -1707,6 +1584,7 @@ export const bulkUpdate = mutation({
       if (issue.workspaceId !== firstIssue.workspaceId) {
         throw new ConvexError("All issues must belong to the same workspace");
       }
+      if (!(await isVisible(issue))) throw new ConvexError("Issue not found");
       assertCanEditIssue(role, user, issue);
       issues.push(issue);
     }

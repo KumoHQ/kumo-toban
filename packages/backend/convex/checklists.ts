@@ -8,20 +8,15 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { withWorkspaceAccess } from "./lib/auth";
 import { assertCanEditIssue } from "./lib/permissions";
+import { visibleIssueOrThrow, visiblePartOrThrow } from "./lib/visibility";
 
 // ─── Queries ──────────────────────────────────────────────────────────────
 
 export const listByIssue = query({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId);
+    await visibleIssueOrThrow(ctx, args.issueId);
 
     const checklists = await ctx.db
       .query("checklists")
@@ -49,14 +44,7 @@ export const create = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    const { issue } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     // Calculate sort order
     const existing = await ctx.db
@@ -93,14 +81,7 @@ export const update = mutation({
     ),
   },
   handler: async (ctx, args) => {
-    const checklist = await ctx.db.get(args.checklistId);
-    if (!checklist) {
-      throw new ConvexError("Checklist not found");
-    }
-
-    await withWorkspaceAccess(ctx, checklist.workspaceId, {
-      requireRole: "member",
-    });
+    await visiblePartOrThrow(ctx, "checklists", args.checklistId);
 
     const updates: Record<string, unknown> = {};
     if (args.name !== undefined) updates.name = args.name;
@@ -128,18 +109,7 @@ export const toggleItem = mutation({
     completed: v.boolean(),
   },
   handler: async (ctx, args) => {
-    const checklist = await ctx.db.get(args.checklistId);
-    if (!checklist) {
-      throw new ConvexError("Checklist not found");
-    }
-    const issue = await ctx.db.get(checklist.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(ctx, checklist.workspaceId, {
-      requireRole: "member",
-    });
+    const { part: checklist, issue, user, role } = await visiblePartOrThrow(ctx, "checklists", args.checklistId);
     assertCanEditIssue(role, user, issue);
 
     if (!checklist.items.some((item) => item.id === args.itemId)) {
@@ -165,14 +135,7 @@ export const duplicate = mutation({
     name: v.string(),
   },
   handler: async (ctx, args) => {
-    const checklist = await ctx.db.get(args.checklistId);
-    if (!checklist) {
-      throw new ConvexError("Checklist not found");
-    }
-
-    await withWorkspaceAccess(ctx, checklist.workspaceId, {
-      requireRole: "member",
-    });
+    const { part: checklist } = await visiblePartOrThrow(ctx, "checklists", args.checklistId);
 
     // Calculate sort order
     const existing = await ctx.db
@@ -202,14 +165,7 @@ export const duplicate = mutation({
 export const remove = mutation({
   args: { checklistId: v.id("checklists") },
   handler: async (ctx, args) => {
-    const checklist = await ctx.db.get(args.checklistId);
-    if (!checklist) {
-      throw new ConvexError("Checklist not found");
-    }
-
-    await withWorkspaceAccess(ctx, checklist.workspaceId, {
-      requireRole: "member",
-    });
+    await visiblePartOrThrow(ctx, "checklists", args.checklistId);
 
     await ctx.db.delete(args.checklistId);
 

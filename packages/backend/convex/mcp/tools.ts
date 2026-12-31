@@ -305,7 +305,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "delete_issue",
     description:
-      "Delete an issue and all its associated data (labels, comments, activities, relations, subscriptions). Accepts either a Convex document ID or a human-readable identifier like 'QA-8'.",
+      "Delete an issue and all its associated data (labels, comments, activities, relations, subscriptions). Only admins and the issue's creator may. Accepts either a Convex document ID or a human-readable identifier like 'QA-8'.",
     inputSchema: {
       type: "object",
       properties: {

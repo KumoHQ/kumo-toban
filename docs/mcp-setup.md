@@ -87,7 +87,7 @@ Private teams and projects you can't open in Kumo aren't there for your key eith
 | `get_issue` | Get detailed info about a single issue |
 | `create_issue` | Create a new issue (requires team_id and title) |
 | `update_issue` | Update an existing issue |
-| `delete_issue` | Delete an issue |
+| `delete_issue` | Delete an issue (its creator and admins only) |
 | `search_issues` | Full-text search issues by title |
 
 ### Projects

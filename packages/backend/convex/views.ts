@@ -1,6 +1,16 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
+import type { QueryCtx } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { withWorkspaceAccess } from "./lib/auth";
+import { onlyVisible, sightOf } from "./lib/visibility";
+
+/** A view's team as its page shows it, or null when it is gone, in another workspace or hidden. */
+async function viewTeam(ctx: QueryCtx, sight: Awaited<ReturnType<typeof sightOf>>, workspaceId: Id<"workspaces">, teamId: Id<"teams">) {
+  const team = await ctx.db.get(teamId);
+  if (team?.workspaceId !== workspaceId || !(await sight.team(team))) return null;
+  return { _id: team._id, name: team.name, identifier: team.identifier };
+}
 
 const filtersValidator = v.object({
   status: v.array(v.string()),
@@ -40,19 +50,14 @@ export const list = query({
       .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
       .collect();
 
-    // Return views user can see: their own + shared
-    const visible = allViews.filter(
-      (view) => view.creatorId === user._id || view.isShared,
-    );
+    // Return views user can see: their own + shared, except those of a Team they can't see
+    const sight = await sightOf(ctx, user._id, args.workspaceId);
+    const visible = await onlyVisible(allViews, async (view) => view.creatorId === user._id || (view.isShared && (await sight.ofTeam(view))));
 
     // Fetch team info for team-scoped views
     const viewsWithTeam = await Promise.all(
       visible.map(async (view) => {
-        let team: { _id: string; name: string; identifier: string } | null = null;
-        if (view.teamId) {
-          const t = await ctx.db.get(view.teamId);
-          if (t) team = { _id: t._id, name: t.name, identifier: t.identifier };
-        }
+        const team = view.teamId ? await viewTeam(ctx, sight, view.workspaceId, view.teamId) : null;
         return { ...view, team, isOwner: view.creatorId === user._id };
       }),
     );
@@ -72,15 +77,12 @@ export const getById = query({
 
     const { user } = await withWorkspaceAccess(ctx, view.workspaceId);
 
-    if (view.creatorId !== user._id && !view.isShared) {
+    const sight = await sightOf(ctx, user._id, view.workspaceId);
+    if (view.creatorId !== user._id && !(view.isShared && (await sight.ofTeam(view)))) {
       return null;
     }
 
-    let team: { _id: string; name: string; identifier: string } | null = null;
-    if (view.teamId) {
-      const t = await ctx.db.get(view.teamId);
-      if (t) team = { _id: t._id, name: t.name, identifier: t.identifier };
-    }
+    const team = view.teamId ? await viewTeam(ctx, sight, view.workspaceId, view.teamId) : null;
 
     return { ...view, team, isOwner: view.creatorId === user._id };
   },
@@ -103,6 +105,9 @@ export const create = mutation({
     const { user } = await withWorkspaceAccess(ctx, args.workspaceId, {
       requireRole: "member",
     });
+    if (args.teamId && !(await viewTeam(ctx, await sightOf(ctx, user._id, args.workspaceId), args.workspaceId, args.teamId))) {
+      throw new ConvexError("Team not found in this workspace");
+    }
 
     const existing = await ctx.db
       .query("views")

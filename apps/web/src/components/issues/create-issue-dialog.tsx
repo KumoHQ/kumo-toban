@@ -178,6 +178,9 @@ function NewIssueForm({
     const send = async () => {
       const { issueId, identifier } = await createIssue({
         ...values,
+        // What a template or the original has but the server refuses: a deleted or hidden label, another Project's milestone.
+        labelIds: labels ? chosenLabels.map((l) => l._id) : values.labelIds,
+        milestoneId: values.projectId && (!milestones || milestones.some((m) => m._id === values.milestoneId)) ? values.milestoneId : undefined,
         workspaceId,
         teamId: team._id,
         status: state?.name,

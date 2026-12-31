@@ -7,7 +7,7 @@
 
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
-import { deleteIssueNotifications } from "./activities";
+import { deleteIssueRows } from "./lib/deleteIssue";
 import { withWorkspaceAccess, resolveAvatarUrl } from "./lib/auth";
 import { ROLES, roleValidator } from "./lib/roles";
 import { canAccessTeam, visibleTeam } from "./lib/visibility";
@@ -358,62 +358,7 @@ export const remove = mutation({
     } else {
       // ── Delete all issues with cascade ──────────────────────────────
       for (const issue of issues) {
-        const issueLabels = await ctx.db
-          .query("issueLabels")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        await Promise.all(issueLabels.map((il) => ctx.db.delete(il._id)));
-
-        const relationsFrom = await ctx.db
-          .query("issueRelations")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        const relationsTo = await ctx.db
-          .query("issueRelations")
-          .withIndex("by_related", (q) => q.eq("relatedIssueId", issue._id))
-          .collect();
-        await Promise.all(
-          [...relationsFrom, ...relationsTo].map((r) => ctx.db.delete(r._id)),
-        );
-
-        const comments = await ctx.db
-          .query("comments")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        await Promise.all(comments.map((c) => ctx.db.delete(c._id)));
-
-        const activities = await ctx.db
-          .query("activities")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        await Promise.all(activities.map((a) => ctx.db.delete(a._id)));
-
-        const subscriptions = await ctx.db
-          .query("issueSubscriptions")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        await Promise.all(subscriptions.map((s) => ctx.db.delete(s._id)));
-
-        await deleteIssueNotifications(ctx, issue._id);
-
-        const checklists = await ctx.db
-          .query("checklists")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        await Promise.all(checklists.map((c) => ctx.db.delete(c._id)));
-
-        const attachments = await ctx.db
-          .query("attachments")
-          .withIndex("by_issue", (q) => q.eq("issueId", issue._id))
-          .collect();
-        await Promise.all(
-          attachments.map(async (a) => {
-            if (a.storageId) await ctx.storage.delete(a.storageId);
-            await ctx.db.delete(a._id);
-          }),
-        );
-
-        await ctx.db.delete(issue._id);
+        await deleteIssueRows(ctx, issue._id);
       }
     }
 

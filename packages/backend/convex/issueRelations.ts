@@ -8,53 +8,40 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import { withWorkspaceAccess } from "./lib/auth";
-import { issueVisibility } from "./lib/visibility";
+import { issueVisibility, visibleIssueOrThrow, visiblePartOrThrow } from "./lib/visibility";
 import { logActivity } from "./activities";
 
 // ─── Queries ──────────────────────────────────────────────────────────────
 
 /**
- * List all relations for an issue.
+ * List an issue's relations, without the ones to an issue the caller can't see.
  * Joins with the related issue to include title and identifier.
  */
 export const listByIssue = query({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId);
+    const { isVisible } = await visibleIssueOrThrow(ctx, args.issueId);
 
     const relations = await ctx.db
       .query("issueRelations")
       .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
       .collect();
 
-    const relationsWithDetails = await Promise.all(
-      relations.map(async (relation) => {
-        const relatedIssue = await ctx.db.get(relation.relatedIssueId);
-        let identifier: string | null = null;
-
-        if (relatedIssue) {
-          identifier = relatedIssue.identifier;
-        }
-
-        return {
-          ...relation,
-          relatedIssue: relatedIssue
-            ? {
-                _id: relatedIssue._id,
-                title: relatedIssue.title,
-                status: relatedIssue.status,
-                priority: relatedIssue.priority,
-                identifier,
-              }
-            : null,
-        };
-      }),
-    );
+    const relationsWithDetails = [];
+    for (const relation of relations) {
+      const relatedIssue = await ctx.db.get(relation.relatedIssueId);
+      if (relatedIssue && !(await isVisible(relatedIssue))) continue;
+      relationsWithDetails.push({
+        ...relation,
+        relatedIssue: relatedIssue && {
+          _id: relatedIssue._id,
+          title: relatedIssue.title,
+          status: relatedIssue.status,
+          priority: relatedIssue.priority,
+          identifier: relatedIssue.identifier,
+        },
+      });
+    }
 
     return relationsWithDetails;
   },
@@ -118,10 +105,7 @@ export const create = mutation({
       throw new ConvexError("Cannot create a relation to the same issue");
     }
 
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
+    const { issue, user, isVisible } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     const relatedIssue = await ctx.db.get(args.relatedIssueId);
     if (!relatedIssue) {
@@ -133,9 +117,9 @@ export const create = mutation({
       throw new ConvexError("Both issues must be in the same workspace");
     }
 
-    const { user } = await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    if (!(await isVisible(relatedIssue))) {
+      throw new ConvexError("Related issue not found");
+    }
 
     // Create the primary relation
     const relationId = await ctx.db.insert("issueRelations", {
@@ -180,14 +164,11 @@ export const create = mutation({
 export const remove = mutation({
   args: { relationId: v.id("issueRelations") },
   handler: async (ctx, args) => {
-    const relation = await ctx.db.get(args.relationId);
-    if (!relation) {
+    const { part: relation, user, isVisible } = await visiblePartOrThrow(ctx, "issueRelations", args.relationId);
+    const relatedIssue = await ctx.db.get(relation.relatedIssueId);
+    if (relatedIssue && !(await isVisible(relatedIssue))) {
       throw new ConvexError("Relation not found");
     }
-
-    const { user } = await withWorkspaceAccess(ctx, relation.workspaceId, {
-      requireRole: "member",
-    });
 
     // Find and delete inverse if directional
     if (relation.type === "blocks" || relation.type === "blocked_by") {

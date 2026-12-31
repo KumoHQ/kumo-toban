@@ -46,7 +46,7 @@ export function IssueScreen() {
   }>();
   const issueId = id as Id<"issues">;
   const issue = useQuery(api.issues.getForPhone, { issueId });
-  // The other reads only check the workspace, so they wait for the private Team/Project check above.
+  // The other reads throw on an issue this person can't see, so they wait for this one.
   const visible = issue ? { issueId } : "skip";
   const history = useHistory(issue);
   const checklists = useQuery(api.checklists.listByIssue, visible);

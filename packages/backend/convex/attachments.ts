@@ -8,9 +8,8 @@
 import { ConvexError, v } from "convex/values";
 import { query, mutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { withWorkspaceAccess } from "./lib/auth";
 import { uploadProblem } from "./lib/uploads";
-import { visibleIssueOrThrow } from "./lib/visibility";
+import { visibleIssueOrThrow, visiblePartOrThrow } from "./lib/visibility";
 
 /** How long after an upload resolveStorageUrl still resolves the file. */
 const RESOLVE_WINDOW_MS = 15 * 60 * 1000;
@@ -134,14 +133,7 @@ export const addLink = mutation({
     url: v.string(),
   },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    const { user } = await withWorkspaceAccess(ctx, issue.workspaceId, {
-      requireRole: "member",
-    });
+    const { issue, user } = await visibleIssueOrThrow(ctx, args.issueId, { requireRole: "member" });
 
     const attachmentId = await ctx.db.insert("attachments", {
       issueId: args.issueId,
@@ -162,14 +154,7 @@ export const addLink = mutation({
 export const remove = mutation({
   args: { attachmentId: v.id("attachments") },
   handler: async (ctx, args) => {
-    const attachment = await ctx.db.get(args.attachmentId);
-    if (!attachment) {
-      throw new ConvexError("Attachment not found");
-    }
-
-    await withWorkspaceAccess(ctx, attachment.workspaceId, {
-      requireRole: "member",
-    });
+    const { part: attachment } = await visiblePartOrThrow(ctx, "attachments", args.attachmentId);
 
     // Delete from storage if applicable
     if (attachment.storageId) {

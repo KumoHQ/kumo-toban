@@ -7,7 +7,7 @@
 
 import { ConvexError, v } from "convex/values";
 import { query, mutation, internalMutation } from "./_generated/server";
-import { withWorkspaceAccess, resolveAvatarUrl } from "./lib/auth";
+import { resolveAvatarUrl } from "./lib/auth";
 import {
   logActivity,
   notifyComment,
@@ -17,7 +17,7 @@ import {
 import { onNewComment } from "./extensions/comments";
 import { syncCommentFields } from "./lib/mentions";
 import { commentBodyOrThrow } from "./lib/sanitizeHtml";
-import { visibleIssueOrThrow } from "./lib/visibility";
+import { visibleIssueOrThrow, visiblePartOrThrow } from "./lib/visibility";
 
 // ─── Queries ──────────────────────────────────────────────────────────────
 
@@ -28,12 +28,7 @@ import { visibleIssueOrThrow } from "./lib/visibility";
 export const listByIssue = query({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) => {
-    const issue = await ctx.db.get(args.issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
-    }
-
-    await withWorkspaceAccess(ctx, issue.workspaceId);
+    await visibleIssueOrThrow(ctx, args.issueId);
 
     const comments = await ctx.db
       .query("comments")
@@ -127,14 +122,7 @@ export const update = mutation({
     body: v.string(),
   },
   handler: async (ctx, args) => {
-    const comment = await ctx.db.get(args.commentId);
-    if (!comment) {
-      throw new ConvexError("Comment not found");
-    }
-
-    const { user } = await withWorkspaceAccess(ctx, comment.workspaceId, {
-      requireRole: "member",
-    });
+    const { part: comment, user } = await visiblePartOrThrow(ctx, "comments", args.commentId);
 
     // Only the author can edit
     if (comment.authorId !== user._id) {
@@ -193,16 +181,7 @@ export const createFromAgent = internalMutation({
 export const remove = mutation({
   args: { commentId: v.id("comments") },
   handler: async (ctx, args) => {
-    const comment = await ctx.db.get(args.commentId);
-    if (!comment) {
-      throw new ConvexError("Comment not found");
-    }
-
-    const { user, role } = await withWorkspaceAccess(
-      ctx,
-      comment.workspaceId,
-      { requireRole: "member" },
-    );
+    const { part: comment, user, role } = await visiblePartOrThrow(ctx, "comments", args.commentId);
 
     // Author can delete their own; admin/owner can delete any
     if (comment.authorId !== user._id && role !== "admin" && role !== "owner") {

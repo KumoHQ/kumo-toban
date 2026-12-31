@@ -717,6 +717,7 @@ export async function executeTool(
           internal.api.internal.listLabels,
           {
             workspaceId: listLabelsWsId,
+            userId: auth.userId,
             teamId: args.team_id as Id<"teams"> | undefined,
           },
         );
@@ -747,6 +748,7 @@ export async function executeTool(
           {
             labelId: args.label_id as Id<"labels">,
             workspaceId: updateLabelWsId,
+            userId: auth.userId,
             name: args.name as string | undefined,
             color: args.color as string | undefined,
           },

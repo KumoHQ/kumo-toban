@@ -6,15 +6,16 @@
  * activities on a given issue.
  */
 
-import { ConvexError, v } from "convex/values";
+import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { withWorkspaceAccess, resolveAvatarUrl, canAccessWorkspace } from "./lib/auth";
+import { resolveAvatarUrl, canAccessWorkspace } from "./lib/auth";
 import { extractMentionedUserIds } from "./lib/mentions";
 import { holderOf, ROLE_FIELDS, type RoleField } from "./lib/roles";
-import { visibleIssueOrThrow } from "./lib/visibility";
+import { issueByIdentifier } from "./lib/issueReads";
+import { onlyVisible, sightOf, visibleIssueOrThrow } from "./lib/visibility";
 import { pushes } from "./notifications";
 
 // ─── Exported Helpers (used by issues.ts, comments.ts, issueRelations.ts) ──
@@ -266,15 +267,6 @@ export async function deleteCommentNotifications(
   for (const row of rows) if (row.data?.commentId === comment._id) await ctx.db.delete(row._id);
 }
 
-/** Deletes every notification about an issue that is being deleted, so none stays unread for good. */
-export async function deleteIssueNotifications(ctx: MutationCtx, issueId: Id<"issues">): Promise<void> {
-  const rows = await ctx.db
-    .query("notifications")
-    .withIndex("by_issue", (q) => q.eq("issueId", issueId))
-    .collect();
-  await Promise.all(rows.map((row) => ctx.db.delete(row._id)));
-}
-
 /**
  * Ensure a user is subscribed to an issue. Idempotent.
  */
@@ -297,22 +289,62 @@ export async function ensureSubscription(
 
 // ─── Queries ──────────────────────────────────────────────────────────────
 
-/** An issue's activities, oldest first, each with its actor. */
-async function activitiesWithActors(
+/** The fields whose values are names of something that can be hidden. */
+const NAMING_FIELDS = ["projectId", "milestoneId", "parent issue"];
+
+/**
+ * `activities` without the names of Teams, Projects, milestones and issues the
+ * reader can't see. They hold a name as it was then, so to someone who can't
+ * see every Project only the names of those they do see are shown: any other
+ * may be what a hidden one was called.
+ */
+async function withoutHiddenNames(
   ctx: QueryCtx,
-  issueId: Id<"issues">,
-  { visibleOnly = false }: { visibleOnly?: boolean } = {},
-) {
-  if (visibleOnly) {
-    // Private Team and Project rules too.
-    await visibleIssueOrThrow(ctx, issueId);
-  } else {
-    const issue = await ctx.db.get(issueId);
-    if (!issue) {
-      throw new ConvexError("Issue not found");
+  { issue, user, isVisible }: Awaited<ReturnType<typeof visibleIssueOrThrow>>,
+  activities: Doc<"activities">[],
+): Promise<Doc<"activities">[]> {
+  if (!activities.some(({ type, field = "" }) => type === "moved" || NAMING_FIELDS.includes(field))) return activities;
+  const { workspaceId } = issue;
+  const teams = await ctx.db.query("teams").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect();
+  const projects = await ctx.db.query("projects").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect();
+  const milestones = await ctx.db.query("milestones").withIndex("by_workspace", (q) => q.eq("workspaceId", workspaceId)).collect();
+  const sight = await sightOf(ctx, user._id, workspaceId);
+  const seenTeams = await onlyVisible(teams, sight.team);
+  const seenProjects = await onlyVisible(projects, sight.project);
+  const seenMilestones = milestones.filter((milestone) => seenProjects.some((project) => project._id === milestone.projectId));
+
+  const shown = (name: string, seen: { name: string }[], seesAll: boolean, other: string) =>
+    seesAll || seen.some((item) => item.name === name) ? name : other;
+  const seesProjects = seenProjects.length === projects.length;
+  const nameIn = async ({ type, field }: Doc<"activities">, value: string) => {
+    if (type === "moved") {
+      // "Team · Status", as lib/pastStates.ts reads it.
+      const [team = "", ...status] = value.split(" · ");
+      return [shown(team, seenTeams, seenTeams.length === teams.length, "another team"), ...status].join(" · ");
     }
-    await withWorkspaceAccess(ctx, issue.workspaceId);
-  }
+    if (field === "projectId") return shown(value, seenProjects, seesProjects, "another project");
+    if (field === "milestoneId") return shown(value, seenMilestones, seesProjects, "another milestone");
+    if (field !== "parent issue") return value;
+    const parent = await issueByIdentifier(ctx, workspaceId, value);
+    return !parent || (await isVisible(parent)) ? value : "another issue";
+  };
+  return await Promise.all(
+    activities.map(async (activity) => {
+      const { oldValue, newValue, fromTeamId } = activity;
+      const isHidden = teams.some((team) => team._id === fromTeamId && !seenTeams.includes(team));
+      return {
+        ...activity,
+        oldValue: oldValue && (await nameIn(activity, oldValue)),
+        newValue: newValue && (await nameIn(activity, newValue)),
+        fromTeamId: isHidden ? undefined : fromTeamId,
+      };
+    }),
+  );
+}
+
+/** An issue's activities, oldest first, each with its actor. */
+async function activitiesWithActors(ctx: QueryCtx, issueId: Id<"issues">) {
+  const found = await visibleIssueOrThrow(ctx, issueId);
 
   const activities = await ctx.db
     .query("activities")
@@ -320,7 +352,7 @@ async function activitiesWithActors(
     .collect();
 
   return await Promise.all(
-    activities.map(async (activity) => {
+    (await withoutHiddenNames(ctx, found, activities)).map(async (activity) => {
       const actor = await ctx.db.get(activity.actorId);
       return {
         ...activity,
@@ -354,7 +386,7 @@ export const listByIssue = query({
 export const listHistory = query({
   args: { issueId: v.id("issues") },
   handler: async (ctx, args) =>
-    (await activitiesWithActors(ctx, args.issueId, { visibleOnly: true })).map((activity): typeof activity => {
+    (await activitiesWithActors(ctx, args.issueId)).map((activity): typeof activity => {
       if (activity.field !== "description") return activity;
       const { oldValue: _old, newValue: _new, ...rest } = activity;
       return rest;

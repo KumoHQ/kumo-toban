@@ -19,18 +19,19 @@ import { internal } from "../_generated/api";
 import { resolveAvatarUrl, workspaceRoleFor } from "../lib/auth";
 import {
   logActivity, logFieldChange, ensureSubscription, notifyAssigned, notifyComment, notifyUpdated, deleteCommentNotifications,
-  deleteIssueNotifications,
 } from "../activities";
 import { isClaimToken } from "../lib/chatThread";
 import { shapeAttachment, shapeLinkedIssue } from "../lib/issueContext";
-import { assertInWorkspace } from "../lib/issuePointers";
+import { assertPointers } from "../lib/issuePointers";
+import { canDeleteIssue } from "../lib/permissions";
 import { ensureHtml, storedHtml } from "../lib/markdown";
 import { commentBodyOrThrow } from "../lib/sanitizeHtml";
 import { onNewComment } from "../extensions/comments";
 import { syncCommentFields } from "../lib/mentions";
 import { mentionSpanHtml } from "../lib/commentMedia";
-import { assertIssueVisibleTo, onlyVisible, sightOf } from "../lib/visibility";
-import { deleteMilestone, insertMilestone, milestoneMismatch, patchMilestone } from "../lib/milestones";
+import { assertIssueVisibleTo, onlyVisible, sightOf, visibleLabels, withoutHiddenParents } from "../lib/visibility";
+import { deleteIssueRows } from "../lib/deleteIssue";
+import { deleteMilestone, insertMilestone, patchMilestone } from "../lib/milestones";
 
 // ─── Issues ─────────────────────────────────────────────────────────────────
 
@@ -40,36 +41,7 @@ async function issueFor(ctx: QueryCtx, issueId: Id<"issues">, userId: Id<"users"
   if (!issue) return null;
   const sight = await sightOf(ctx, userId, issue.workspaceId);
   if (!(await sight.issue(issue))) return null;
-  return (await withoutHiddenParents(ctx, sight, [issue]))[0]!;
-}
-
-/** `issues` without the ID of a parent `sight` hides. */
-async function withoutHiddenParents(
-  ctx: QueryCtx,
-  sight: Awaited<ReturnType<typeof sightOf>>,
-  issues: Doc<"issues">[],
-): Promise<Doc<"issues">[]> {
-  const parentIds = [...new Set(issues.flatMap((issue) => issue.parentIssueId ?? []))];
-  const parents = (await Promise.all(parentIds.map((id) => ctx.db.get(id)))).filter((parent) => parent !== null);
-  const shown = new Set((await onlyVisible(parents, sight.issue)).map((parent) => parent._id));
-  return issues.map((issue) =>
-    issue.parentIssueId && !shown.has(issue.parentIssueId) ? { ...issue, parentIssueId: undefined } : issue,
-  );
-}
-
-/** With assertInWorkspace: an issue points only at what the person setting it can see. */
-async function assertPointersVisible(
-  ctx: QueryCtx,
-  sight: Awaited<ReturnType<typeof sightOf>>,
-  to: { projectId?: Id<"projects"> | null; milestoneId?: Id<"milestones"> | null; parentIssueId?: Id<"issues"> | null },
-): Promise<void> {
-  const milestone = to.milestoneId && (await ctx.db.get(to.milestoneId));
-  for (const [kind, id] of [["Project", to.projectId], ["Milestone", milestone && milestone.projectId]] as const) {
-    const project = id && (await ctx.db.get(id));
-    if (project && !(await sight.project(project))) throw new ConvexError(`${kind} not found in this workspace`);
-  }
-  const parent = to.parentIssueId && (await ctx.db.get(to.parentIssueId));
-  if (parent && !(await sight.issue(parent))) throw new ConvexError("Parent issue not found in this workspace");
+  return (await withoutHiddenParents(ctx, sight.issue, [issue]))[0]!;
 }
 
 /**
@@ -166,7 +138,7 @@ export const listIssues = internalQuery({
     if (args.limit !== undefined && args.limit > 0) {
       filtered = filtered.slice(0, args.limit);
     }
-    filtered = await withoutHiddenParents(ctx, sight, filtered);
+    filtered = await withoutHiddenParents(ctx, sight.issue, filtered);
 
     // Join with team for identifier
     const teamCache = new Map<string, Doc<"teams"> | null>();
@@ -424,13 +396,7 @@ export const createIssue = internalMutation({
       throw new Error("Team not found in this workspace");
     }
 
-    await assertInWorkspace(ctx, args.workspaceId, args);
-    await assertPointersVisible(ctx, sight, args);
-
-    if (args.milestoneId) {
-      const problem = milestoneMismatch({ workspaceId: args.workspaceId, projectId: args.projectId }, await ctx.db.get(args.milestoneId));
-      if (problem) throw new Error(problem);
-    }
+    await assertPointers(ctx, sight, args.workspaceId, args);
 
     // Numbered per workspace, not per team, so the identifier survives a move
     const { identifier, number: newNumber } = await allocateIdentifier(
@@ -560,8 +526,7 @@ export const updateIssue = internalMutation({
       throw new Error("Issue not found");
     }
     const sight = await assertIssueVisibleTo(ctx, issue, args.actorId);
-    await assertInWorkspace(ctx, issue.workspaceId, args);
-    await assertPointersVisible(ctx, sight, args);
+    await assertPointers(ctx, sight, issue.workspaceId, args);
 
     const updates: Record<string, unknown> = {};
 
@@ -607,15 +572,8 @@ export const updateIssue = internalMutation({
     if (args.qaId !== undefined) updates.qaId = clearable(args.qaId);
     if (args.projectId !== undefined) updates.projectId = clearable(args.projectId);
     if (args.milestoneId !== undefined) updates.milestoneId = clearable(args.milestoneId);
-    // A milestone belongs to one project: one given here must be in the issue's
-    // (possibly new) project, and an issue leaving its project leaves its milestone.
-    const projectAfter = args.projectId !== undefined ? clearable(args.projectId) : issue.projectId;
-    if (args.milestoneId) {
-      const problem = milestoneMismatch({ workspaceId: issue.workspaceId, projectId: projectAfter }, await ctx.db.get(args.milestoneId));
-      if (problem) throw new Error(problem);
-    } else if (args.milestoneId === undefined && issue.milestoneId && projectAfter !== issue.projectId) {
-      updates.milestoneId = undefined;
-    }
+    // An issue leaving its project leaves its milestone.
+    else if (args.projectId !== undefined && clearable(args.projectId) !== issue.projectId) updates.milestoneId = undefined;
     if (args.cycleId !== undefined) updates.cycleId = clearable(args.cycleId);
     if (args.parentIssueId !== undefined) {
       if (args.parentIssueId === null) {
@@ -750,53 +708,12 @@ export const deleteIssue = internalMutation({
     if (!issue) {
       throw new Error("Issue not found");
     }
-    await assertIssueVisibleTo(ctx, issue, args.userId);
+    const { role } = await assertIssueVisibleTo(ctx, issue, args.userId);
+    if (!canDeleteIssue(role, args.userId, issue)) {
+      throw new ConvexError("Insufficient permissions: only admins or the issue's creator can delete it");
+    }
 
-    // Cascade: issueLabels
-    const issueLabels = await ctx.db
-      .query("issueLabels")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(issueLabels.map((il) => ctx.db.delete(il._id)));
-
-    // Cascade: issueRelations
-    const relationsFrom = await ctx.db
-      .query("issueRelations")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    const relationsTo = await ctx.db
-      .query("issueRelations")
-      .withIndex("by_related", (q) => q.eq("relatedIssueId", args.issueId))
-      .collect();
-    await Promise.all(
-      [...relationsFrom, ...relationsTo].map((r) => ctx.db.delete(r._id)),
-    );
-
-    // Cascade: comments
-    const comments = await ctx.db
-      .query("comments")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(comments.map((c) => ctx.db.delete(c._id)));
-
-    // Cascade: activities
-    const activities = await ctx.db
-      .query("activities")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(activities.map((a) => ctx.db.delete(a._id)));
-
-    // Cascade: issueSubscriptions
-    const subscriptions = await ctx.db
-      .query("issueSubscriptions")
-      .withIndex("by_issue", (q) => q.eq("issueId", args.issueId))
-      .collect();
-    await Promise.all(subscriptions.map((s) => ctx.db.delete(s._id)));
-
-    await deleteIssueNotifications(ctx, args.issueId);
-
-    // Delete the issue
-    await ctx.db.delete(args.issueId);
+    await deleteIssueRows(ctx, args.issueId);
 
     return null;
   },
@@ -1121,22 +1038,11 @@ export const getTeamById = internalQuery({
 export const listLabels = internalQuery({
   args: {
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
     teamId: v.optional(v.id("teams")),
   },
   handler: async (ctx, args) => {
-    if (args.teamId) {
-      const labels = await ctx.db
-        .query("labels")
-        .withIndex("by_team", (q) => q.eq("teamId", args.teamId!))
-        .collect();
-      // The team may be another workspace's.
-      return labels.filter((label) => label.workspaceId === args.workspaceId);
-    }
-
-    return await ctx.db
-      .query("labels")
-      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
-      .collect();
+    return await visibleLabels(ctx, args.userId, args.workspaceId, args.teamId);
   },
 });
 
@@ -1180,12 +1086,14 @@ export const updateLabel = internalMutation({
   args: {
     labelId: v.id("labels"),
     workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
     name: v.optional(v.string()),
     color: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const label = await ctx.db.get(args.labelId);
-    if (!label || label.workspaceId !== args.workspaceId) {
+    const sight = await sightOf(ctx, args.userId, args.workspaceId);
+    if (!label || label.workspaceId !== args.workspaceId || !(await sight.ofTeam(label))) {
       throw new Error("Label not found in this workspace");
     }
 

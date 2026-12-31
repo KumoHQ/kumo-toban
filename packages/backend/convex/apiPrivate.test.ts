@@ -48,6 +48,7 @@ const ids = await t.run(async (ctx) => {
   await ctx.db.insert("issueRelations", { issueId: open, relatedIssueId: inTeam, type: "related", workspaceId: ws });
   const cycle = await ctx.db.insert("cycles", { workspaceId: ws, name: "cycle", status: "draft", startDate: 0, endDate: 1, creatorId: boss });
   const label = await ctx.db.insert("labels", { workspaceId: ws, name: "label", color: "#000" });
+  const hiddenLabel = await ctx.db.insert("labels", { workspaceId: ws, teamId: hiddenTeam, name: "hidden label", color: "#000" });
   const elsewhere = await ctx.db.insert("workspaces", { name: "elsewhere", slug: "elsewhere", ownerId: boss });
   const elsewhereTeam = await ctx.db.insert("teams", { workspaceId: elsewhere, name: "elsewhere", identifier: "ELS", isPrivate: false, issueCounter: 0 });
   await ctx.db.insert("labels", { workspaceId: elsewhere, teamId: elsewhereTeam, name: "elsewhere", color: "#000" });
@@ -55,7 +56,7 @@ const ids = await t.run(async (ctx) => {
   const comment = await ctx.db.insert("comments", { issueId: inTeam, workspaceId: ws, authorId: asha, body: "hidden comment" });
   const attachment = await ctx.db.insert("attachments", { issueId: inTeam, workspaceId: ws, type: "link", name: "hidden file", url: "https://example.com", createdBy: asha });
   return {
-    boss, asha, ws, membership, openTeam, otherTeam, hiddenTeam, openProject, hiddenProject, openMilestone, hiddenMilestone, inTeam, inProject, open, cycle, label, comment,
+    boss, asha, ws, membership, openTeam, otherTeam, hiddenTeam, openProject, hiddenProject, openMilestone, hiddenMilestone, inTeam, inProject, open, cycle, label, hiddenLabel, comment,
     attachment, elsewhere, elsewhereTeam,
   };
 });
@@ -93,11 +94,10 @@ const everything = () =>
 
 const pointedAtHidden = {
   team_id: ids.hiddenTeam, target_team_id: ids.hiddenTeam, project_id: ids.hiddenProject, milestone_id: ids.hiddenMilestone, comment_id: ids.comment,
-  attachment_id: ids.attachment, cycle_id: ids.cycle, label_id: ids.label, title: "t", name: "n", body: "b", query: "thing", color: "#111", url: "https://example.com/x",
+  attachment_id: ids.attachment, cycle_id: ids.cycle, label_id: ids.hiddenLabel, title: "t", name: "n", body: "b", query: "thing", color: "#111", url: "https://example.com/x",
 };
 const namesOfHidden = [ids.inTeam, ids.inProject, "WS-1", "ws-2"];
-// A label has no private Team rule in the app, so update_label is left out.
-const tools = MCP_TOOLS.filter((tool) => !EXTENSION_TOOLS.includes(tool)).map((tool) => tool.name).filter((name) => name !== "update_label");
+const tools = MCP_TOOLS.filter((tool) => !EXTENSION_TOOLS.includes(tool)).map((tool) => tool.name);
 const before = await everything();
 for (const key of Object.values(keys)) {
   for (const issue_id of namesOfHidden) {
@@ -138,6 +138,7 @@ for (const key of Object.values(keys)) {
   only(await read("list_issues", { limit: 1 }), [ids.open], "the limit counts what they can see");
   only(await read("search_issues", { query: "thing", limit: 1 }), [ids.open], "and so does the search's");
   only(await read("list_labels", { team_id: ids.elsewhereTeam }), [], "nor another workspace's labels");
+  only(await read("list_labels"), [ids.label], "nor a private Team's");
   only(await read("list_teams"), [ids.openTeam, ids.otherTeam], "list_teams");
   const projects = await read("list_projects");
   only(projects, [ids.openProject], "list_projects");
@@ -156,7 +157,7 @@ for (const path of hiddenPaths) {
   if (!path.startsWith("teams")) assert.equal((await rest("PATCH", path, { title: "t", name: "t" })).status, 404, path);
   if (path.startsWith("issues")) assert.equal((await rest("DELETE", path)).status, 404, path);
 }
-for (const path of ["issues", `issues?teamId=${ids.hiddenTeam}`, `issues?projectId=${ids.hiddenProject}`, "projects", "teams", "labels"]) {
+for (const path of ["issues", `issues?teamId=${ids.hiddenTeam}`, `issues?projectId=${ids.hiddenProject}`, "projects", "teams", "labels", `labels?teamId=${ids.hiddenTeam}`]) {
   const { status, text } = await rest("GET", path);
   assert.equal(status, 200, path);
   assert.doesNotMatch(text, /hidden/i, path);
@@ -178,6 +179,7 @@ const adminOnly = [
   ["create_project", { name: "new" }, /requires "admin" role/],
   ["delete_label", { label_id: ids.label }, /requires "admin" role/],
   ["update_project", { project_id: ids.openProject, name: "renamed" }, /only the project lead/],
+  ["delete_issue", { issue_id: "WS-3" }, /only admins or the issue's creator/],
 ] as const;
 for (const key of Object.values(keys)) {
   for (const [name, args, why] of adminOnly) {
@@ -186,8 +188,11 @@ for (const key of Object.values(keys)) {
   }
 }
 assert.equal((await rest("POST", "projects", { name: "new" })).status, 403);
+assert.equal((await rest("DELETE", `issues/${ids.open}`)).status, 403);
 assert.equal((await rest("PATCH", `projects/${ids.openProject}`, { name: "renamed" })).status, 403);
 assert.equal(await everything(), before, "none of it changed anything");
+const own = JSON.parse((await call(keys.bound, "create_issue", { team_id: ids.openTeam, title: "own" })).text);
+assert.equal((await call(keys.bound, "delete_issue", { issue_id: own.identifier })).refused, false, "a member deletes an issue they created");
 
 // It counts only the issues they can see, but takes the milestone off all of them.
 const doomed = await t.run(async (ctx) => {
@@ -219,6 +224,7 @@ const seesAll = async (key: string) => {
   assert.equal(JSON.parse((await call(key, "list_issues", {})).text).length, 3);
   assert.equal(JSON.parse((await call(key, "search_issues", { query: "thing" })).text).length, 3);
   assert.equal(JSON.parse((await call(key, "list_teams", {})).text).length, 3);
+  assert.equal((await call(key, "update_label", { label_id: ids.hiddenLabel, name: "hidden label" })).refused, false);
   assert.equal(JSON.parse((await call(key, "list_projects", {})).text).length, 2);
   assert.equal((await call(key, "get_team", { team_id: ids.hiddenTeam })).refused, false);
   assert.match((await call(key, "get_project", { project_id: ids.hiddenProject })).text, /hidden milestone/);
@@ -243,8 +249,8 @@ await t.run(async (ctx) => {
   await ctx.db.patch(ids.membership, { role: "admin" });
 });
 for (const key of Object.values(keys)) await seesAll(key);
-for (const [name, args] of adminOnly) assert.equal((await call(keys.account, name, args)).refused, false, `an admin may ${name}`);
 assert.equal((await call(keys.bound, "move_issue_to_team", { issue_id: "WS-3", target_team_id: ids.hiddenTeam })).refused, false);
+for (const [name, args] of adminOnly) assert.equal((await call(keys.account, name, args)).refused, false, `an admin may ${name}`);
 assert.equal((await call(keys.bound, "remove_attachment", { attachment_id: ids.attachment })).refused, false);
 assert.equal((await rest("DELETE", `issues/${ids.inTeam}`)).status, 204);
 
