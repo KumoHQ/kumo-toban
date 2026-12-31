@@ -25,6 +25,7 @@ assert.equal(
 );
 assert.equal(directDownloadUrl("https://drive.google.com/open?id=1AbC"), "https://drive.google.com/uc?export=download&id=1AbC");
 assert.equal(directDownloadUrl("https://www.dropbox.com/scl/fi/x/shot.png?rlkey=k&dl=0"), "https://www.dropbox.com/scl/fi/x/shot.png?rlkey=k&dl=1");
+assert.equal(directDownloadUrl("https://notdropbox.com/x?dl=0"), "https://notdropbox.com/x?dl=0", "another site whose name ends the same");
 assert.equal(directDownloadUrl("https://cdn.example.com/a.png"), "https://cdn.example.com/a.png");
 
 // 3. Only public http(s) URLs are fetched.

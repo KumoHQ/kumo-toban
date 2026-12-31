@@ -8,6 +8,6 @@ coverage:
       default:
         informational: true
 ignore:
-  - "**/_generated"
+  - "**/_generated/**"
   - "**/*.test.ts"
   - "packages/backend/coverage-setup.ts"

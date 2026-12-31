@@ -12,9 +12,9 @@ export function stripHtml(html: string | undefined | null): string {
   return html
     .replace(/<[^>]*>/g, " ") // tags -> space
     .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&") // last, so that a typed "&lt;" stays as it is
     .replace(/\s+/g, " ")
     .trim();
 }

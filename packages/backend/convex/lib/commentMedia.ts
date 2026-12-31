@@ -82,7 +82,7 @@ export function directDownloadUrl(raw: string): string {
     const id = url.pathname.match(/\/file\/d\/([^/]+)/)?.[1] ?? url.searchParams.get("id");
     if (id) return `https://drive.google.com/uc?export=download&id=${id}`;
   }
-  if (url.hostname.endsWith("dropbox.com") && url.searchParams.get("dl") === "0") {
+  if (/(^|\.)dropbox\.com$/.test(url.hostname) && url.searchParams.get("dl") === "0") {
     url.searchParams.set("dl", "1");
     return url.toString();
   }

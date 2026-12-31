@@ -12,5 +12,7 @@ assert.ok(snippet.length <= 162);
 assert.match(snippetOf(long, "nothing"), /^filler/, "no word of it found: from the start");
 assert.equal(snippetOf("<p>Budget</p>", "  "), "Budget");
 assert.equal(snippetOf('<img src="a.png" alt="budget">', "budget"), "", "only a picture: no text");
+assert.equal(snippetOf('<p>Budget</p><img src="a.png', "budget"), "Budget", "a tag cut off at the end is no text");
+assert.equal(snippetOf("<p>1 &lt; 2</p>", "1"), "1 < 2", "a typed < is text");
 
 console.log("ok");

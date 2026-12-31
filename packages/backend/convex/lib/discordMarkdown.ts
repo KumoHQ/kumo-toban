@@ -21,7 +21,8 @@ export function decodeEntities(text: string): string {
   });
 }
 
-const stripTags = (html: string) => html.replace(/<[^>]*>/g, "");
+/** Text without its tags, one that is cut off at the end included. */
+export const stripTags = (html: string) => html.replace(/<[^>]*(>|$)/g, "");
 
 export function htmlToDiscordMarkdown(html: string): string {
   // Code blocks first, parked so no later pass touches their contents.

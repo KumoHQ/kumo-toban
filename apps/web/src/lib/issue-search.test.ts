@@ -9,6 +9,7 @@ assert.equal(stripHtml(""), "");
 assert.equal(stripHtml("<p>Hello <strong>world</strong></p>"), "Hello world");
 assert.equal(stripHtml("a&nbsp;b"), "a b");
 assert.equal(stripHtml("Tom &amp; Jerry"), "Tom & Jerry");
+assert.equal(stripHtml("write &amp;lt; for &lt;"), "write &lt; for <");
 assert.equal(stripHtml("<p>one</p>\n<p>two</p>"), "one two");
 assert.equal(stripHtml("  spaced   out  "), "spaced out");
 console.log("issue-search stripHtml: passed");

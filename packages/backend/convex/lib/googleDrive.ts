@@ -170,7 +170,7 @@ export async function findFolder(
   name: string,
 ): Promise<{ id: string } | null> {
   const headers = await authHeaders(credentials);
-  const escaped = name.replace(/'/g, "\\'");
+  const escaped = name.replace(/[\\']/g, "\\$&");
   const q = encodeURIComponent(
     `name = '${escaped}' and '${parentId}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`,
   );
