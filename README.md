@@ -1,6 +1,6 @@
 # Kumo Toban
 
-Project management where every issue shows who has it now.
+Project management where every issue shows who has it now. Made by [KumoHQ](https://www.kumohq.co).
 
 [![Checks](https://github.com/KumoHQ/kumo-toban/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/KumoHQ/kumo-toban/actions/workflows/checks.yml)
 [![Coverage of the server and the phone app](https://img.shields.io/codecov/c/github/KumoHQ/kumo-toban?label=server%20and%20phone%20coverage)](https://codecov.io/gh/KumoHQ/kumo-toban)
@@ -42,6 +42,10 @@ The first start takes a few minutes. Then open <http://localhost:3000> and enter
 [CONTRIBUTING.md](CONTRIBUTING.md) says how to run it from source and where things are. It is built with Next.js, [Convex](https://convex.dev) and Expo.
 
 Bug reports and ideas are welcome in [issues](https://github.com/KumoHQ/kumo-toban/issues), and questions in [discussions](https://github.com/KumoHQ/kumo-toban/discussions). If you found a security problem, [report it privately](https://github.com/KumoHQ/kumo-toban/security/advisories/new) instead.
+
+## Who makes it
+
+[KumoHQ](https://www.kumohq.co) builds AI systems, web apps and mobile apps for growing businesses. We made Kumo Toban to run our own projects, and we use it every day.
 
 ## Licence
 
