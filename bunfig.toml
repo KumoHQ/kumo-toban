@@ -1,0 +1,5 @@
+[install]
+# Hoisted node_modules, so Expo/Metro sees one copy of react and expo modules.
+# Bun 1.2.19 (packageManager) already hoists; this keeps Bun >= 1.3, whose new
+# lockfiles default to the isolated linker, from switching (oven-sh/bun#46208).
+linker = "hoisted"

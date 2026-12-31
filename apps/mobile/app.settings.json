@@ -1,0 +1,11 @@
+{
+  "name": "Kumo Toban",
+  "slug": "kumo-toban",
+  "appId": "com.example.kumotoban",
+  "scheme": "kumotoban",
+  "webUrl": "https://toban.example.com",
+  "expoOwner": "",
+  "easProjectId": "",
+  "googleServicesFile": "",
+  "sentryUrl": ""
+}

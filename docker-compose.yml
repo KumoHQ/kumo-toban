@@ -1,0 +1,77 @@
+# Kumo Toban on your own computer or server: docker compose up -d
+# Then open http://localhost:3000. Guide: docs/self-hosting.md
+name: kumo
+
+services:
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      ADDRESS: ":3000"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      - web
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: web
+    restart: unless-stopped
+    environment:
+      IOS_APP_ID: ${IOS_APP_ID:-}
+      ANDROID_APP_ID: ${ANDROID_APP_ID:-}
+      ANDROID_CERT_SHA256: ${ANDROID_CERT_SHA256:-}
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  # Runs once each time, then stops.
+  setup:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: setup
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SITE_URL: &address ${SITE_URL:-http://localhost:${PORT:-3000}}
+    volumes:
+      - data:/convex/data:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # The database, the files and the functions: https://github.com/get-convex/convex-backend
+  # A new version goes in docker/Dockerfile too.
+  backend:
+    image: ghcr.io/convex/convex-backend:7f7680a6a81a74fca2a277d773a11dc7614ccd8e
+    restart: unless-stopped
+    stop_signal: SIGINT
+    environment:
+      CONVEX_CLOUD_ORIGIN: *address
+      CONVEX_SITE_ORIGIN: *address
+      DISABLE_BEACON: "true"
+    volumes:
+      - data:/convex/data
+    healthcheck:
+      test: curl -fs http://localhost:3210/version
+      interval: 5s
+      start_period: 30s
+
+  # Shows the emails Kumo sends until you set up a mail server: http://localhost:8025
+  mail:
+    image: axllent/mailpit:v1.32
+    restart: unless-stopped
+    ports:
+      # Sign-in codes land here, so only this computer can open it.
+      - "127.0.0.1:${MAIL_PORT:-8025}:8025"
+
+volumes:
+  data:
+  certificates:

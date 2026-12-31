@@ -1,0 +1,38 @@
+{
+  "name": "@kumo-toban/backend",
+  "version": "1.0.0",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "dev": "convex dev",
+    "dev:setup": "convex dev --configure --until-success",
+    "check-types": "tsc --noEmit -p convex",
+    "test": "sh test.sh"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.131",
+    "@ai-sdk/google": "^3.0.0",
+    "@anthropic-ai/sdk": "^0.134.0",
+    "@better-auth/expo": "catalog:",
+    "@convex-dev/agent": "catalog:",
+    "@convex-dev/better-auth": "catalog:",
+    "@convex-dev/rag": "^0.7.1",
+    "@convex-dev/resend": "^0.2.3",
+    "ai": "^6.0.0",
+    "better-auth": "catalog:",
+    "convex": "catalog:",
+    "dotenv": "catalog:",
+    "hono": "^4.11.10",
+    "marked": "^18.0.7",
+    "nodemailer": "10.0.14",
+    "xss": "1.0.17",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@kumo-toban/config": "workspace:*",
+    "@types/bun": "1.2.19",
+    "@types/node": "^24.3.0",
+    "@types/nodemailer": "8.0.2",
+    "convex-test": "0.0.71",
+    "typescript": "catalog:"
+  }
+}

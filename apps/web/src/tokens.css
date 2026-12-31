@@ -1,0 +1,138 @@
+/* Kumo's colours and shadows. What each one is for: apps/web/DESIGN.md. */
+:root {
+  --background: #ffffff;
+  --foreground: #14222b;
+  --muted-foreground: #465864;
+  --foreground-subtlest: #576974;
+
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --muted: #f2f6f8;
+  --surface-sunken: var(--muted);
+  --accent: #eaf0f4;
+  --accent-foreground: var(--foreground);
+  --secondary: #eaf0f4;
+  --secondary-foreground: var(--foreground);
+
+  --border: #d8e1e7;
+  --input: #748692;
+  --ring: var(--foreground);
+
+  /* Yellow means "now". It is never text: links use --link. */
+  --primary: #ffc629;
+  --primary-foreground: #14222b;
+  --selected: #fff4cc;
+  --selected-hovered: #ffecab;
+  --selected-foreground: var(--foreground);
+  --selected-border: var(--primary);
+
+  --sidebar: #e4ecf1;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: #f1f5f8;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  --link: #186599;
+  --information: #186599;
+  --information-foreground: #ffffff;
+  --discovery: #7549be;
+  --discovery-foreground: #ffffff;
+  --success: #1c7849;
+  --success-foreground: #ffffff;
+  --warning: #ae4a08;
+  --warning-foreground: #ffffff;
+  --destructive: #bc2c38;
+  --destructive-foreground: #ffffff;
+
+  --lozenge-default-bg: #eaf0f4;
+  --lozenge-default-text: #465864;
+  --lozenge-inprogress-bg: #e1eff9;
+  --lozenge-inprogress-text: #186599;
+  --lozenge-success-bg: #e0f3e8;
+  --lozenge-success-text: #1c7849;
+  --lozenge-removed-bg: #fbe7e8;
+  --lozenge-removed-text: #bc2c38;
+  --lozenge-moved-bg: #fcebdd;
+  --lozenge-moved-text: #ae4a08;
+  --lozenge-new-bg: #efe8fa;
+  --lozenge-new-text: #7549be;
+
+  --chart-1: #186599;
+  --chart-2: #1c7849;
+  --chart-3: #ae4a08;
+  --chart-4: #7549be;
+  --chart-5: #748692;
+
+  /* Whoever has an issue: one solid colour a person, white initials, both themes. */
+  --avatar-0: #7a4e9e;
+  --avatar-1: #2a7556;
+  --avatar-2: #ad4259;
+  --avatar-3: #4a5da8;
+  --avatar-4: #86552a;
+  --avatar-5: #2b6b8c;
+  --avatar-6: #56646e;
+
+  --scrim: rgb(20 34 43 / 0.45);
+  --shadow-card: 0 1px 2px rgb(13 26 36 / 0.1);
+  --shadow-float: 0 2px 6px rgb(13 26 36 / 0.1), 0 16px 40px rgb(13 26 36 / 0.2);
+}
+
+.dark {
+  --background: #131c22;
+  --foreground: #e7eef2;
+  --muted-foreground: #a9b8c2;
+  --foreground-subtlest: #8c9da8;
+
+  --card: #1e2b33;
+  --popover: #1e2b33;
+  --muted: #18232a;
+  --accent: #22303a;
+  --secondary: #22303a;
+
+  --border: #273640;
+  --input: #667a87;
+
+  --selected: #3b3216;
+  --selected-hovered: #352d13;
+
+  --sidebar: #0d1419;
+  --sidebar-accent: #18232a;
+
+  --link: #74bbf0;
+  --information: #74bbf0;
+  --information-foreground: #131c22;
+  --discovery: #bba1f2;
+  --discovery-foreground: #131c22;
+  --success: #66ce94;
+  --success-foreground: #131c22;
+  --warning: #f5a062;
+  --warning-foreground: #131c22;
+  --destructive: #f68b92;
+  --destructive-foreground: #131c22;
+
+  --lozenge-default-bg: #22303a;
+  --lozenge-default-text: #a9b8c2;
+  --lozenge-inprogress-bg: #17313f;
+  --lozenge-inprogress-text: #74bbf0;
+  --lozenge-success-bg: #173327;
+  --lozenge-success-text: #66ce94;
+  --lozenge-removed-bg: #3d2025;
+  --lozenge-removed-text: #f68b92;
+  --lozenge-moved-bg: #3b2617;
+  --lozenge-moved-text: #f5a062;
+  --lozenge-new-bg: #2b2540;
+  --lozenge-new-text: #bba1f2;
+
+  --chart-1: #74bbf0;
+  --chart-2: #66ce94;
+  --chart-3: #f5a062;
+  --chart-4: #bba1f2;
+  --chart-5: #667a87;
+
+  --scrim: rgb(5 9 12 / 0.6);
+}

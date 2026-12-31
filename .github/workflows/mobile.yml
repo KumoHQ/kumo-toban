@@ -1,0 +1,50 @@
+name: Mobile
+
+# Checks for apps/mobile: types, lint and tests, expo-doctor, and
+# every Expo package at the version the installed SDK expects. Runs on PRs and on main,
+# only when the app, its env, or the root dependency pins change.
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/env/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '.github/workflows/mobile.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/env/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'bunfig.toml'
+      - '.github/workflows/mobile.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  expo-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.19
+      # Expo SDK 58 needs Node 22.13+ or 24.3+.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - name: check-types, lint, test
+        working-directory: apps/mobile
+        run: bun run check-types && bun run lint && bun run test
+      # Pinned, so a new doctor release can't fail CI without a repo change.
+      - name: expo-doctor
+        working-directory: apps/mobile
+        run: npx -y expo-doctor@1.21.8
+      - name: expo install --check
+        working-directory: apps/mobile
+        run: npx expo install --check

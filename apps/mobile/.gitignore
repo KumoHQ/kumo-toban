@@ -1,0 +1,22 @@
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Generated native projects (CNG: EAS and `expo run` prebuild their own)
+/ios
+/android
+.kotlin/
+
+# Metro
+.metro-health-check*
+
+# Signing and store credentials: never commit
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+*service-account*.json

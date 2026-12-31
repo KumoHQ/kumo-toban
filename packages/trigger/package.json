@@ -1,0 +1,24 @@
+{
+  "name": "@kumo-toban/trigger",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bunx trigger.dev@4.6.4 dev",
+    "deploy": "bunx trigger.dev@4.6.4 deploy",
+    "check-types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.134.0",
+    "@trigger.dev/sdk": "4.6.4",
+    "pixelmatch": "^6.0.0",
+    "playwright": "1.60.0",
+    "pngjs": "^7.0.0"
+  },
+  "devDependencies": {
+    "@trigger.dev/build": "4.6.4",
+    "@types/node": "^22",
+    "@types/pngjs": "^6.0.5",
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,21 @@
+# Settings and keys never go into an image.
+**/.env*
+.git
+**/node_modules
+**/.next
+**/.turbo
+**/.expo
+**/*.tsbuildinfo
+**/*.test.ts
+**/*.test.tsx
+.claude
+.factory
+.greptile
+.playwright-mcp
+.superpowers
+docs
+# Only their package.json: the lockfile covers them.
+apps/mobile/*
+!apps/mobile/package.json
+packages/trigger/*
+!packages/trigger/package.json

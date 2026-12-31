@@ -1,0 +1,31 @@
+# One address for the app and for Convex behind it.
+(app) {
+	reverse_proxy web:3000 {
+		# It may still be starting.
+		lb_try_duration 15s
+	}
+}
+
+{$ADDRESS} {
+	# Apps connecting over MCP look for these at the root (RFC 8414, RFC 9728).
+	handle /.well-known/oauth-* {
+		rewrite * /api/auth{uri}
+		reverse_proxy backend:3211
+	}
+	# Sign-in goes through the app.
+	handle /api/auth/* {
+		import app
+	}
+	# Kumo's own API and MCP server.
+	@kumo path /api/v1/* /mcp
+	handle @kumo {
+		reverse_proxy backend:3211
+	}
+	# Live updates and files.
+	handle /api/* {
+		reverse_proxy backend:3210
+	}
+	handle {
+		import app
+	}
+}

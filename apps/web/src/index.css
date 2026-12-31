@@ -1,0 +1,275 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./tokens.css";
+@plugin "@tailwindcss/typography";
+@source "../node_modules/streamdown/dist/*.js";
+/* The classes comments and descriptions carry; the sanitizer keeps only these. */
+@source "../../../packages/backend/convex/lib/richTextClasses.ts";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-foreground-subtlest: var(--foreground-subtlest);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-selected: var(--selected);
+  --color-selected-hovered: var(--selected-hovered);
+  --color-selected-foreground: var(--selected-foreground);
+  --color-selected-border: var(--selected-border);
+  --shadow-raised: var(--shadow-card);
+  --shadow-overflow: var(--shadow-float);
+  --shadow-overlay: var(--shadow-float);
+}
+
+/* Not inline, so a subtree can set its own. */
+@theme {
+  --radius: 6px; /* small: menu items, chips */
+  --radius-sm: 6px;
+  --radius-md: 8px; /* controls */
+  --radius-lg: 10px; /* cards and menus */
+  --radius-xl: 10px;
+  --radius-2xl: 14px; /* dialogs */
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+    font-size: 14px;
+  }
+
+  /* Browser surfaces carry the design too: selection, scrollbars. */
+  ::selection {
+    background: var(--selected-hovered);
+    color: var(--foreground);
+  }
+
+  /* Thin, palette-tinted scrollbars for a dense tool; track stays invisible. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 8px;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+  }
+}
+
+/* Comments and descriptions: the typography plugin ships its own greys. */
+.prose {
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--link);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--foreground-subtlest);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--muted-foreground);
+  --tw-prose-quote-borders: var(--border);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: var(--foreground);
+  --tw-prose-pre-bg: var(--muted);
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+}
+
+/* ─── Tiptap Editor Styles ──────────────────────────────────────────────── */
+
+/* Tables */
+.tiptap table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.5rem 0;
+  overflow: hidden;
+  table-layout: fixed;
+}
+.tiptap table td,
+.tiptap table th {
+  border: 1px solid var(--border);
+  padding: 0.375rem 0.5rem;
+  vertical-align: top;
+  min-width: 80px;
+  position: relative;
+}
+.tiptap table th {
+  font-weight: 600;
+  background: var(--muted);
+}
+.tiptap table .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--primary);
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+/* Task list (checklists) */
+.tiptap ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.tiptap ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+.tiptap ul[data-type="taskList"] li > label {
+  flex-shrink: 0;
+  margin-top: 0.25rem;
+}
+.tiptap ul[data-type="taskList"] li > label input[type="checkbox"] {
+  cursor: pointer;
+  accent-color: var(--foreground);
+}
+.tiptap ul[data-type="taskList"] li > div {
+  flex: 1;
+}
+.tiptap ul[data-type="taskList"] li[data-checked="true"] > div {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+/* Inline images */
+.tiptap img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+  margin: 0.25rem 0;
+}
+
+/* Mention chips — in the live editor (.tiptap) and in rendered comment/description HTML (.prose) */
+.tiptap span[data-type="mention"],
+.prose span[data-type="mention"] {
+  background: var(--lozenge-inprogress-bg);
+  color: var(--lozenge-inprogress-text);
+  border-radius: 6px;
+  padding: 0.125rem 0.25rem;
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+
+/* Placeholder */
+.tiptap p.is-editor-empty:first-child::before {
+  color: var(--muted-foreground);
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Code block */
+.tiptap pre {
+  background: var(--muted);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: 0.8125rem;
+  overflow-x: auto;
+}
+.tiptap pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* Horizontal rule */
+.tiptap hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1rem 0;
+}
+
+/* Blockquote */
+.tiptap blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+  margin-left: 0;
+  color: var(--muted-foreground);
+}
+
+/* File attachment chips */
+@layer base {
+  a[data-type="file-attachment"] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 8px;
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    max-width: 20rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  a[data-type="file-attachment"]:hover {
+    background: oklch(from var(--muted) calc(l - 0.05) c h);
+    text-decoration: none;
+  }
+  .prose a[data-type="file-attachment"],
+  .prose a[data-type="file-attachment"]:hover {
+    color: var(--foreground);
+    text-decoration: none;
+    font-weight: 500;
+  }
+}

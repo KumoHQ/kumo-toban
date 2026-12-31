@@ -1,0 +1,9 @@
+# Serves Kumo on ports 80 and 443 and gets its certificate. Turned on in .env with COMPOSE_FILE.
+services:
+  proxy:
+    environment:
+      ADDRESS: ${SITE_URL:?Set SITE_URL in .env, like https://kumo.example.com}
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
