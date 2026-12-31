@@ -101,6 +101,8 @@ git pull
 docker compose up -d --build
 ```
 
+This doesn't change the phone app. If you built it, run `eas build` again and give people the new version.
+
 ## When something is wrong
 
 ```bash

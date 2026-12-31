@@ -16,6 +16,8 @@ jobs:
       id-token: write # tells Codecov who sends the report, so there is no secret to keep
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.2.19
