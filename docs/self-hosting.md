@@ -90,49 +90,6 @@ Choose your own `appId`. Android won't install an APK signed with your key over 
 
 For either setup, run `eas build --platform android --profile internal` from `apps/mobile` to get an [installable APK](https://docs.expo.dev/build-reference/apk/). For an iPhone build, use `eas build --platform ios`.
 
-These parts stay off, and say so in the app, until you add their keys to `.env`:
-
-| Part | Setting |
-| --- | --- |
-| AI chat, and the AI in an issue | `ANTHROPIC_API_KEY` |
-| Documents from Google Drive. Kumo shares each file it makes there by link: anyone who has the link can edit it | `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY` |
-| Letting the AI search inside those documents | `GOOGLE_GENERATIVE_AI_API_KEY` |
-
-Kumo's API is at `/api/v1` and its MCP server at `/mcp`, both at your own address. Make a key under Settings, API keys. A key never does more than the person who made it may do, and stops working for a workspace when they leave it.
-
-Two parts are not in the Docker setup: the phone app, which is next, and the automatic UI tests, which run on Trigger.dev.
-
-## The phone app
-
-### Connect your phone
-
-The shared phone app from 1.0.1 signs in to existing accounts only. Before upgrading the phone, update your server to the latest version and rebuild its Docker images with `docker compose up -d --build`. Check that `https://your-server.example/api/auth/phone/ok` returns `{"ok":true}`. A 404 means the server still needs the phone sign-in route. The app never retries on the web registration route.
-
-Each person should sign in on the web first and join a workspace. Only registered addresses receive a code from the phone sign-in screen. See the [mobile privacy policy](mobile-privacy.md).
-
-1. On the server, use a public or private HTTPS address with a certificate the phone trusts. The Docker proxy serves the website, sign-in and live updates at that same address. If you supply your own proxy, forward WebSockets too.
-2. In the server’s `.env`, set `APP_TRUSTED_ORIGINS=kumotoban://` and run `docker compose up -d`. New copies of `.env.example` include it. If you already allow another app, append `,kumotoban://` to the list. To turn off app sign-in, set the value to empty.
-3. Create your workspace on the web, invite your team and check that sign-in emails arrive. The phone needs an existing workspace to show issues.
-4. On Android, [install Kumo Toban from Google Play](https://play.google.com/store/apps/details?id=co.kumohq.toban).
-5. Open Kumo Toban, enter the website address (for example `https://toban.example.com`) and tap **Connect**. Check the server address before entering your email and the six-digit code.
-
-Use the server address alone, without a workspace path. The address `localhost` on a phone points to the phone itself. Updates install over the existing app. The shared app has an in-app Inbox. Push delivery, crash reporting and automatic opening of links from your domain are off.
-
-**Change server** is on the sign-in screen and in the workspace switcher. Sign out first to end your session on the server. Disconnect also works offline and removes the local session, including any unsynced work. If a saved server stops responding during startup, wait for the **Change server** button.
-
-### Android without Google Play
-
-The [signed APK on GitHub](https://github.com/KumoHQ/kumo-toban/releases/tag/mobile-v1.0.0) is the earlier 1.0.0 release. If you need that version, open the APK on Android and allow installation from your browser or file manager if prompted. You can turn that permission off after installation. For the current version without Google Play, [build from source](#build-your-own-client).
-
-### Build your own client
-
-The public source in `apps/mobile` builds a server picker for Android and iPhone. For a branded app locked to one server, use an [Expo](https://expo.dev) account and follow these steps.
-
-1. In `app.settings.json`, set `webUrl` to your address, and choose your own `appId` and `scheme`. Set `easProjectId` to the ID from `eas init` and `expoOwner` to your Expo account.
-2. Set `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CONVEX_SITE_URL` on expo.dev, both to your address for Docker.
-3. Add your scheme to `APP_TRUSTED_ORIGINS` in `.env`, for example `kumotoban://,myteam://`, and run `docker compose up -d`.
-4. Run `eas build` from `apps/mobile`.
-
 These parts stay off while their setting is empty:
 
 | Part | Setting |
