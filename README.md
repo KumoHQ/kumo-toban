@@ -21,7 +21,12 @@ Project management where every issue shows who has it now. Made by [KumoHQ](http
 - **The keyboard**: press `?` for the shortcuts and `⌘K` to jump anywhere.
 - **AI**, when you add an Anthropic key: a chat that knows your workspace, and an agent in every issue.
 - **An API and an [MCP server](docs/mcp-setup.md)**, so that Claude and other tools can read and change issues.
-- **[Kumo Toban for Android](https://github.com/KumoHQ/kumo-toban/releases/tag/mobile-v1.0.0)** connects to your own server. [Set up mobile sign-in](docs/self-hosting.md#the-phone-app) or build the app for iPhone.
+
+## On your phone
+
+Check your inbox, hand off issues and add photos to comments on your team's server. [Set up mobile sign-in](docs/self-hosting.md#the-phone-app) and sign in on the web first.
+
+<a href="https://play.google.com/store/apps/details?id=co.kumohq.toban"><img src="docs/images/google-play.png" alt="Get Kumo Toban on Google Play" width="168"></a>
 
 ## Work with your AI agent
 
