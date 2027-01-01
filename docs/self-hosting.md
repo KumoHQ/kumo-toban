@@ -68,12 +68,16 @@ Each person should sign in on the web first and join a workspace. Only registere
 1. On the server, use a public or private HTTPS address with a certificate the phone trusts. The Docker proxy serves the website, sign-in and live updates at that same address. If you supply your own proxy, forward WebSockets too.
 2. In the server’s `.env`, set `APP_TRUSTED_ORIGINS=kumotoban://` and run `docker compose up -d`. New copies of `.env.example` include it. If you already allow another app, append `,kumotoban://` to the list. To turn off app sign-in, set the value to empty.
 3. Create your workspace on the web, invite your team and check that sign-in emails arrive. The phone needs an existing workspace to show issues.
-4. On Android, [download the signed APK](https://github.com/KumoHQ/kumo-toban/releases/tag/mobile-v1.0.0). Open it and allow installation from your browser or file manager if Android asks. You can turn that permission off again afterwards.
+4. On Android, [install Kumo Toban from Google Play](https://play.google.com/store/apps/details?id=co.kumohq.toban).
 5. Open Kumo Toban, enter the website address (for example `https://toban.example.com`) and tap **Connect**. Check the server address before entering your email and the six-digit code.
 
 Use the server address alone, without a workspace path. The address `localhost` on a phone points to the phone itself. Updates install over the existing app. The shared app has an in-app Inbox. Push delivery, crash reporting and automatic opening of links from your domain are off.
 
 **Change server** is on the sign-in screen and in the workspace switcher. Sign out first to end your session on the server. Disconnect also works offline and removes the local session, including any unsynced work. If a saved server stops responding during startup, wait for the **Change server** button.
+
+### Android without Google Play
+
+The [signed APK on GitHub](https://github.com/KumoHQ/kumo-toban/releases/tag/mobile-v1.0.0) is the earlier 1.0.0 release. If you need that version, open the APK on Android and allow installation from your browser or file manager if prompted. You can turn that permission off again afterwards. For the current version without Google Play, [build from source](#build-your-own-client).
 
 ### Build your own client
 
