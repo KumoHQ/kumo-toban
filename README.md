@@ -30,7 +30,7 @@ Ask your agent to “pick the next unblocked card, build it, attach proof and op
 The [12 Toban skills](docs/agent-skills.md) work in the repository you manage with Toban. [Connect your agent to your server](docs/mcp-setup.md), then run this in that repository.
 
 ```bash
-npx skills@1.13.1 add KumoHQ/kumo-toban --skill 'toban-*'
+npx skills@1.13.1 add KumoHQ/kumo-toban --skill "toban-*"
 ```
 
 Start with `toban-setup` and try `toban-standup` for a read-only update. The skills work with your agent's own model. Thanks to [Matt Pocock](https://github.com/mattpocock/skills) for the planning and engineering workflows that inspired them.

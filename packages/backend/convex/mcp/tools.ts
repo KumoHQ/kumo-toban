@@ -31,7 +31,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
   {
     name: "list_workspaces",
     description:
-      "List all workspaces the API key owner has access to. Use this to discover workspace IDs for other tools.",
+      "List the key’s workspace, or the user’s workspace memberships for account keys and OAuth. Use this to discover workspace IDs for other tools.",
     inputSchema: {
       type: "object",
       properties: {},

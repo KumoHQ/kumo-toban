@@ -6,6 +6,7 @@ import { type RequestForQueries, useQueries, useQuery } from "convex/react";
 import {
   ArrowRight,
   BarChart3,
+  Bot,
   CircleUser,
   FileText,
   Inbox,
@@ -145,6 +146,7 @@ function Palette({ close, onCreateIssue }: { close: () => void; onCreateIssue: (
     { id: "documents", label: "Documents", icon: <FileText />, run: go("/documents") },
     { id: "ai-chat", label: "AI chat", icon: <Sparkles />, run: go("/ai-chat") },
     { id: "settings", label: "Settings", icon: <Settings />, run: go("/settings") },
+    { id: "ai-agents", label: "AI agents", also: "settings MCP skills Codex Claude Code Cursor", icon: <Bot />, run: go("/settings/ai-agents") },
   ];
   const teamRows: Row[] = (teams ?? []).map((t) => ({
     id: t._id,

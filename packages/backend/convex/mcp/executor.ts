@@ -195,11 +195,10 @@ async function getAccessibleWorkspaces(
   ctx: ActionCtx,
   auth: ApiAuth,
 ): Promise<WorkspaceRecord[]> {
-  const workspaces = await ctx.runQuery(
-    internal.api.internal.listWorkspacesForUser,
-    { userId: auth.userId },
-  ) as WorkspaceRecord[];
-  return auth.workspaceId ? workspaces.filter((ws) => ws._id === auth.workspaceId) : workspaces;
+  return ctx.runQuery(internal.api.internal.listWorkspacesForUser, {
+    userId: auth.userId,
+    boundWorkspaceId: auth.workspaceId,
+  });
 }
 
 /**

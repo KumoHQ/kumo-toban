@@ -43,7 +43,7 @@ export default function ConnectedAppsPage() {
 
   return (
     <div className="grid grid-cols-1 gap-6">
-      <SettingsHeading title="Connected apps" description="Apps you let use your account, such as Claude. They can do what you can do, in every workspace you can open." />
+      <SettingsHeading title="Connected apps" description="Apps you let use your account, such as Claude. They have your permissions in every workspace where you’re a member." />
 
       {apps === undefined ? (
         <Skeleton className="h-36 w-full" />

@@ -2,7 +2,11 @@
 
 Kumo has an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server, so AI agents can manage issues, projects, teams, and more across your workspaces.
 
-The [Toban agent skills](agent-skills.md) use this connection for planning, implementation, QA and handoffs.
+Open **Settings → AI agents** in your workspace and choose your client. Toban fills in the server address, shows the install command for the [12 agent skills](agent-skills.md) and suggests a first prompt for one of your projects. You can also follow the manual steps below.
+
+Admins and owners can choose **New API key** on that page. **Read only** covers issues, teams, projects, labels and members. **Developer** adds `issues:write`, including the ability to delete issues and comments. Both presets are limited to the current workspace. Save the key when it appears and use **Settings → API keys** to revoke it.
+
+**Test connection** calls `list_workspaces` from your browser and checks for the current workspace. To check the client itself, start a new session and ask your agent to call the same tool. If the browser succeeds but the agent fails, check the server URL and make sure the process launching the agent has `TOBAN_API_KEY` set.
 
 **Transport**: Streamable HTTP (JSON-RPC 2.0 over POST)
 **Endpoint**: Use `https://YOUR-SERVER/mcp` with Docker, `http://localhost:3000/mcp` for the local Docker setup, or `https://<deployment>.convex.site/mcp` for a hosted Convex deployment.
@@ -13,9 +17,9 @@ The [Toban agent skills](agent-skills.md) use this connection for planning, impl
 
 1. Open your workspace
 2. Go to **Settings → API Keys** (requires admin role)
-3. Click **Create API Key**
+3. Click **New API key**
 4. Give it a name (e.g. "Claude MCP")
-5. Select the [scopes](#5-scopes) your agent needs. For a read-only first run, choose `issues:read`, `teams:read`, `projects:read`, `labels:read` and `members:read`.
+5. Choose **Only some of it** and select the [scopes](#5-scopes) your agent needs. For a read-only first run, choose `issues:read`, `teams:read`, `projects:read`, `labels:read` and `members:read`.
 6. Copy the generated key (starts with `km_`) — it's shown only once
 
 > **Workspace vs Account keys**: A workspace-scoped key works with that workspace only. Account-level keys (created without a workspace) can access all workspaces the creator belongs to.
@@ -69,7 +73,9 @@ Set `TOBAN_API_KEY` in your environment. Merge this entry into [your MCP setting
 
 ### Claude Desktop, Claude on the web and other apps that ask only for an address
 
-Add `https://YOUR-SERVER/mcp` as a custom connector, without a key. The app opens Kumo, where you sign in and allow it. It can then do everything you can do, in every workspace you can open. To end that, go to **Settings → Connected apps** and disconnect it.
+Hosted connectors need a publicly reachable HTTPS address. For local Docker at `http://localhost:3000/mcp`, use an MCP client running on the same computer.
+
+Add `https://YOUR-SERVER/mcp` as a custom connector, without a key. The app opens Kumo, where you sign in and allow it. OAuth grants your permissions in every workspace where you are a member. If you have access through a staff role alone, use a workspace key for that workspace. To disconnect an OAuth client, go to **Settings → Connected apps**.
 
 ### Generic MCP Client
 
@@ -87,7 +93,7 @@ Private teams and projects you can't open in Kumo aren't there for your key eith
 ### Workspaces
 | Tool | Description |
 |------|-------------|
-| `list_workspaces` | List all workspaces the API key owner has access to. Use this first to discover workspace IDs. |
+| `list_workspaces` | Discover the workspace a key is bound to. For account keys and OAuth, list the user’s workspace memberships. |
 
 ### Issues
 | Tool | Description |

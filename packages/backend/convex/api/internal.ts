@@ -1736,12 +1736,20 @@ export const workspaceRole = internalQuery({
 });
 
 /**
- * List workspaces a user has access to.
- * Internal only -- called from MCP for account-level API keys.
+ * MCP discovery. A workspace key can only see its own workspace, using the
+ * same effective role as a tool call. Account keys and OAuth require membership.
  */
 export const listWorkspacesForUser = internalQuery({
-  args: { userId: v.id("users") },
+  args: { userId: v.id("users"), boundWorkspaceId: v.optional(v.id("workspaces")) },
   handler: async (ctx, args) => {
+    if (args.boundWorkspaceId) {
+      const ws = await ctx.db.get(args.boundWorkspaceId);
+      const user = await ctx.db.get(args.userId);
+      if (!ws || !user) return [];
+      const role = await workspaceRoleFor(ctx, user, ws._id);
+      return role ? [{ _id: ws._id, name: ws.name, slug: ws.slug, role }] : [];
+    }
+
     const memberships = await ctx.db
       .query("workspaceMembers")
       .withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -1760,6 +1768,6 @@ export const listWorkspacesForUser = internalQuery({
       }),
     );
 
-    return workspaces.filter(Boolean);
+    return workspaces.filter((ws) => ws !== null);
   },
 });

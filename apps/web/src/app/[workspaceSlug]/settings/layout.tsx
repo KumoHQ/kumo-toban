@@ -23,6 +23,7 @@ const WORKSPACE_PAGES: Page[] = [
   { label: "Environments", path: "environments" },
   { label: "GitHub", path: "github" },
   { label: "Slack", path: "slack" },
+  { label: "AI agents", path: "ai-agents", forAll: true },
   { label: "API keys", path: "api-keys" },
 ];
 

@@ -131,12 +131,25 @@ assert.deepEqual(await listed(keys.account), ["other"]);
 await assert.rejects(t.mutation(internal.api.internal.addComment, comment), /requires "member" role/);
 for (const path of ["issues", "projects", "teams", "labels", "members", `issues/${ids.issue}`]) assert.equal(await rest("GET", path), 403, path);
 
-// Staff reach every workspace without being a member, but not one that is gone.
+// A workspace key uses the owner's effective role even without a membership.
+// Account credentials still need a membership, including for staff.
 const role = () => t.query(internal.api.internal.workspaceRole, { userId: ids.userId, workspaceId: ids.ws });
-await t.run((ctx) => ctx.db.patch(ids.userId, { platformRole: "staff" }));
-assert.equal(await role(), "admin");
+for (const platformRole of ["staff", "superadmin"] as const) {
+  await t.run((ctx) => ctx.db.patch(ids.userId, { platformRole }));
+  const effective = platformRole === "staff" ? "admin" : "owner";
+  assert.equal(await role(), effective);
+  const bound = await makeKey(ids.ws);
+  assert.deepEqual(JSON.parse((await call(bound, "list_workspaces")).text), [
+    { _id: ids.ws, name: "ws", slug: "ws", role: effective },
+  ]);
+  assert.equal((await call(bound, "list_issues", { workspace_id: "ws" })).refused, false);
+  assert.ok((await call(bound, "list_issues", { workspace_id: "other" })).refused);
+  assert.deepEqual(await listed(keys.account), ["other"]);
+  assert.ok((await call(keys.account, "list_issues")).refused);
+}
 await t.run((ctx) => ctx.db.delete(ids.ws));
 assert.equal(await role(), null);
+assert.ok((await call(keys.bound, "list_workspaces")).refused);
 
 console.log("apiRoles.test.ts: all assertions passed");
 process.exit(0);

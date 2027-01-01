@@ -80,8 +80,8 @@ export default function ConnectAppPage() {
         You are signed in as <span className="font-medium break-words text-foreground">{request.email}</span>. If you allow it, this app can:
       </FrontDoorHeading>
       <ul className="mt-4 grid list-disc gap-1.5 pl-5 text-sm leading-[22px] text-pretty">
-        <li>Read and change issues, projects and comments in every workspace you can open</li>
-        <li>Do everything else you can do in Kumo, such as deleting issues</li>
+        <li>Access every workspace where you’re a member</li>
+        <li>Use your permissions there, including editing or deleting issues if your role allows it</li>
         <AppAccess />
       </ul>
       <p className="mt-4 text-sm leading-[22px] text-pretty text-muted-foreground">

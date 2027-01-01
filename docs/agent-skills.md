@@ -6,12 +6,14 @@ The skills are [Agent Skills](https://agentskills.io/specification) instructions
 
 ## Try a read-only standup
 
+For a guided setup, open **Settings → AI agents** in your workspace. Choose your client, follow the connection and installation steps, then copy the standup prompt for your project. You can also set up manually.
+
 [Connect your agent to Toban](mcp-setup.md). For a first run, use a workspace key with `issues:read`, `teams:read`, `projects:read`, `labels:read` and `members:read`. Ask the agent to list the visible workspaces. If yours is missing, check the connection and workspace before continuing.
 
 Open the repository for the project you track in Toban. Use the [Skills CLI](https://github.com/vercel-labs/skills) to install the pack there. Choose the project scope and your agent when prompted.
 
 ```bash
-npx skills@1.13.1 add KumoHQ/kumo-toban --skill 'toban-*'
+npx skills@1.13.1 add KumoHQ/kumo-toban --skill "toban-*"
 ```
 
 You can select just one skill and target an agent directly. For example, use `-a codex`, `-a claude-code` or `-a cursor`.
@@ -63,7 +65,7 @@ Use **toban-qa** on a build containing the change. If a case fails, **toban-qa-f
 
 ## Access and limits
 
-- Add `issues:write` for cards, comments, status changes and attachments. Creating projects or milestones also needs `projects:write` and the appropriate workspace role. A key cannot exceed its owner's permissions. OAuth inherits the approving user's access across workspaces.
+- Add `issues:write` for cards, comments, status changes and attachments. Creating projects or milestones also needs `projects:write` and the appropriate workspace role. A key cannot exceed its owner's permissions. OAuth inherits the approving user's permissions in workspaces where they are a member.
 - A private blocker can be invisible to the agent. If access is limited, have someone with full visibility confirm readiness. When running multiple agents, assign separate cards up front. Updating a card cannot lock it against another worker.
 - Your agent needs separate tools and permissions for repositories, browser or device tests, PRs and deployment records. If a tool is missing, expect a draft, a manual step or an explicit gap in verification.
 - Skills guide the agent's behavior. Use scoped credentials and repository protections to enforce permissions. Review evidence before sharing. Moving a card can notify whoever has it next.
