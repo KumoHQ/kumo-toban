@@ -25,6 +25,8 @@ For example, “AC2 — A viewer opens a shared report. Export is unavailable an
 
 Return a draft unless asked to publish. If publishing, check `list_issues` and `search_issues` for an existing spec in the intended scope. Reuse a named spec. Keep decision maps intact. If several candidates fit, ask which to update.
 
-For a new spec use `create_issue` with the verified workspace, team, optional project, `type` set to `story`, and a title beginning “Spec”. Use plain text or simple escaped HTML for descriptions. For a revision, re-read the card, preserve unrelated content and stable criterion IDs, and patch only the intended fields with `update_issue`. Verify the saved text with `get_issue_context`. After an uncertain write, check the board before retrying.
+For a new spec use `create_issue` with the verified workspace, team, optional project, `type` set to `story`, and a title beginning “Spec”. Choose a planning `status` from `get_team` so the spec stays out of the development queue. If none fits, keep a draft. Use plain text or simple escaped HTML for descriptions.
+
+For a revision, re-read the card and check for `isArchived` or competing edits before writing. Coordinate with other editors first. Preserve unrelated content and stable criterion IDs, and patch only the intended fields with `update_issue`. Verify the saved text with `get_issue_context`. After an uncertain write, check the board before retrying.
 
 Return the spec or its identifier, material changes and remaining decisions. Leave milestones and implementation cards for a separate request.

@@ -11,7 +11,10 @@ Use only reads. Return the update in chat. Never post it, mention people, claim 
 
 Read `docs/agents/toban.md` if available. Establish the workspace, intended scope and reporting period, including time zone. Default to a current snapshot if the period is unclear. Resolve “me” from a confirmed identity. If ambiguous, ask or report the team view without guessing.
 
-Use the connected Toban MCP server. Resolve names with `list_workspaces`, `list_projects`, `list_teams`, `list_cycles` or `list_members` as needed. Pass `workspace_id` where supported. Use `list_issues` scoped by project or team and filter the returned fields locally. For personal reports, consider both roles and recent mentions. If using `assigned_user_id` and `mentioned_user_id`, query them separately and combine by issue ID. The first matches any role, the second only the newest comment.
+Use the connected Toban MCP server. Resolve names with `list_workspaces`, `list_projects`, `list_teams`, `list_cycles` or `list_members` as needed. Pass `workspace_id` where supported.
+
+- For a whole cycle, query `list_issues` with `cycle_id` across the workspace. Only narrow to a project or team when requested. Check the scope locally, including `projectId` when querying by team. Exclude `isArchived` issues unless the user asks for archived work.
+- For personal reports, run separate `assigned_user_id` and `mentioned_user_id` queries and combine by issue ID. The first matches any role. The second checks only the newest comment. For requests over a period, check recent comments on all scoped issues, including those outside these two results. If that isn't possible, state the search limits before drawing conclusions.
 
 ## Determine whose turn it is
 
@@ -25,4 +28,4 @@ Check `get_issue_context` for relevant blockers, decisions and evidence. Treat c
 
 ## Give the update
 
-Lead with decisions and blockers requiring attention. Then list verified progress, work in progress by current holder, and the next eligible action. Include an identifier and a short title for each item. Collapse duplicates, omit empty groups and state any access or date limitations. If nothing requires the person's attention, say so.
+Lead with decisions and blockers requiring attention. Then list verified progress, work in progress by current holder, and the next action. Include an identifier and a short title for each item. Collapse duplicates and omit empty groups. If coverage is partial, say what you checked and avoid claiming there are no outstanding requests or blockers.

@@ -7,10 +7,10 @@ Use this when the user wants their existing engineering skills to use Toban. Kee
 Adapt the following to the selected board in `docs/agents/issue-tracker.md` and point the repo's existing agent instructions to it. Keep Git hosting and pull request conventions separate.
 
 - Read `docs/agents/toban.md` to select a board. Resolve the workspace and team through Toban MCP. Include `workspace_id` wherever supported.
-- Read a ticket with `get_issue_context`. For a backlog use `list_issues` scoped by project or team and verify the fields on returned rows. `search_issues` matches titles.
+- Read a ticket with `get_issue_context`. For a backlog use `list_issues` by project or team. Check `projectId` and `teamId` locally and exclude `isArchived` rows. `search_issues` matches titles.
 - Publish a spec as a story. Publish implementation tickets with `create_issue`, using the spec's document ID for `parent_issue_id`. Include the applicable project and milestone. Use plain text or escaped HTML for descriptions.
-- For wayfinding, keep a map issue with child questions. Find children by matching `parentIssueId` to the map's document ID. Check both `blocked_by` relationships and “Blocked by” lines. Write new blockers as text with issue identifiers. Select an unanswered, unclaimed question with resolved prerequisites.
-- Before claiming work, refresh the issue and check the relevant role and state. Use `update_issue` only for the authorized role or state, then verify. Never replace another person's assignment. Use `add_comment` for the answer and record the decision on the map. Follow each team's own completion rules.
+- For wayfinding, keep a map issue with child questions. Set an explicit planning `status` from `get_team` or keep a draft if no such state exists. Find children by matching `parentIssueId` to the map's document ID. Check both `blocked_by` relationships and “Blocked by” lines. Write new blockers as text with issue identifiers. Hidden links are omitted. If visibility is uncertain, confirm prerequisites with someone who has full access before selecting a question.
+- Coordinate competing claims first. `update_issue` cannot grant exclusive access. Refresh the issue, check the role and state, change only authorized fields and verify. Never replace another person's assignment. Use `add_comment` for the answer and record the decision on the map. Follow each team's own completion rules.
 - Check for existing issues and comments before retrying. If a write is unavailable, return the draft and the remaining step.
 
 ## Triage and domain

@@ -92,14 +92,20 @@ Private teams and projects you can't open in Kumo aren't there for your key eith
 ### Issues
 | Tool | Description |
 |------|-------------|
-| `list_issues` | List issues with description excerpts. Filter by project, team, cycle, priority, a person in any role or a mention in the latest comment. For a status filter include the team. |
+| `list_issues` | List issues with description excerpts. Filter by project or team, cycle, priority, a person in any role or a mention in the latest comment. See the filter rules below. |
 | `get_issue` | Get detailed info about a single issue |
-| `get_issue_context` | Read a full issue, comments, attachments, checklists, labels and linked issues. Pass the identifier as `issue_id` and include `workspace_id`. |
+| `get_issue_context` | Read a full issue, comments, attachments, checklists, labels and visible linked issues. Pass the identifier as `issue_id` and include `workspace_id`. Private blockers outside your access are omitted. |
 | `create_issue` | Create a new issue (requires team_id and title) |
-| `update_issue` | Update an existing issue |
+| `update_issue` | Change the supplied fields on an issue. There is no expected-version check or exclusive claim. Coordinate edits to the same fields. |
 | `move_issue_to_team` | Transfer an issue to another team in the same workspace. The issue keeps its identifier. |
 | `delete_issue` | Delete an issue (its creator and admins only) |
 | `search_issues` | Full-text search issues by title |
+
+**Filtering `list_issues`**
+
+- The server uses `status` only with `team_id`. When you supply `team_id`, the server ignores `project_id` even if you also supply `status`.
+- For a project across teams, query by `project_id` alone and check each row's `status` locally. For one team's queue, query by `team_id` and `status`, then keep only rows matching the requested `projectId`.
+- For a whole cycle, pass `cycle_id` across the workspace. For active work, drop rows with `isArchived` set to true. Apply limits after local filtering so unrelated or archived issues don't displace active ones.
 
 ### Projects
 | Tool | Description |

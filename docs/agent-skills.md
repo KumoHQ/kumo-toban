@@ -64,6 +64,7 @@ Use **toban-qa** on a build containing the change. If a case fails, **toban-qa-f
 ## Access and limits
 
 - Add `issues:write` for cards, comments, status changes and attachments. Creating projects or milestones also needs `projects:write` and the appropriate workspace role. A key cannot exceed its owner's permissions. OAuth inherits the approving user's access across workspaces.
+- A private blocker can be invisible to the agent. If access is limited, have someone with full visibility confirm readiness. When running multiple agents, assign separate cards up front. Updating a card cannot lock it against another worker.
 - Your agent needs separate tools and permissions for repositories, browser or device tests, PRs and deployment records. If a tool is missing, expect a draft, a manual step or an explicit gap in verification.
 - Skills guide the agent's behavior. Use scoped credentials and repository protections to enforce permissions. Review evidence before sharing. Moving a card can notify whoever has it next.
 
