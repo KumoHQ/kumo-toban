@@ -96,6 +96,8 @@ test("connects before collecting an email and lets the person correct a bad addr
     await fireEvent.press(button);
     expect(connect).toHaveBeenCalledWith(url);
     expect(send).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Privacy policy" })).toBeOnTheScreen();
+    expect(fetch).toHaveBeenCalledWith("https://toban.example/api/auth/phone/ok", expect.anything());
   } finally {
     fetch.mockRestore();
   }

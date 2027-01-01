@@ -14,7 +14,7 @@ const config: ExpoConfig = {
   name: IS_DEV ? "Kumo Dev" : settings.name,
   slug: settings.slug,
   owner: settings.expoOwner || undefined,
-  version: "1.0.0",
+  version: WEB_HOST ? "1.0.0" : "1.0.1",
   // A build only takes EAS Updates made for the same native code.
   runtimeVersion: { policy: "fingerprint" },
   // EAS Update for this project. Production and internal builds get channel production from eas.json.
@@ -44,7 +44,7 @@ const config: ExpoConfig = {
   android: {
     package: APP_ID,
     ...(!WEB_HOST && {
-      versionCode: 1,
+      versionCode: 2,
       allowBackup: false,
       ...(!IS_DEV && { blockedPermissions: ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.POST_NOTIFICATIONS"] }),
     }),
@@ -94,7 +94,7 @@ const config: ExpoConfig = {
       },
     ],
     // Push. Android's small icon is the white cloud, tinted with the web's `sky` blue.
-    ["expo-notifications", { icon: "./assets/notification-icon.png", color: "#186599" }],
+    ["expo-notifications", { enableRemoteNotifications: Boolean(WEB_HOST), icon: "./assets/notification-icon.png", color: "#186599" }],
     // `sky` in lib/colors.ts, light and dark.
     ["./plugins/withAccentColor", { light: "#186599", dark: "#74BBF0" }],
     // Crash reports and source maps go to Bugsink. Mods run in reverse order, so this one is

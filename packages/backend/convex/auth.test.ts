@@ -42,7 +42,7 @@ assert.deepEqual(appTrustedOrigins(" kumotoban-dev:// ,exp://,exp:,exp:/,"), ["k
 const tables = ["user", "session", "account", "verification", "jwks", "oauthApplication", "oauthAccessToken", "oauthConsent"];
 
 // A deployment with APP_TRUSTED_ORIGINS set to appOrigins, on a fresh in-memory database.
-function deployment(appOrigins: string) {
+function deployment(appOrigins: string, phone = false) {
   process.env.APP_TRUSTED_ORIGINS = appOrigins;
   const rows: Record<string, Record<string, unknown>[]> = Object.fromEntries(tables.map((t) => [t, []]));
   const memory = memoryAdapter(rows);
@@ -62,14 +62,14 @@ function deployment(appOrigins: string) {
     const findOne: typeof adapter.findOne = async (data) => asConvex(await adapter.findOne(data)) as never;
     const findMany: typeof adapter.findMany = async (data) => (await adapter.findMany(data)).map(asConvex) as never;
     return { ...adapter, create, findOne, findMany, options: { ...adapter.options!, isRunMutationCtx: true } };
-  });
+  }, undefined, phone);
   assert.equal(options.plugins[0].id, "expo", "expo() runs first");
   // better-auth skips its origin check when NODE_ENV is "test" (as under bun test) unless told not to.
   const auth = betterAuth({ ...options, advanced: { disableOriginCheck: false } });
 
   async function call(path: string, init: { headers?: Record<string, string>; body?: unknown } = {}) {
     const res = await auth.handler(
-      new Request(`${SITE}/api/auth${path}`, {
+      new Request(`${SITE}${options.basePath}${path}`, {
         method: init.body === undefined ? "GET" : "POST",
         headers: { "content-type": "application/json", ...init.headers },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -110,6 +110,34 @@ function deployment(appOrigins: string) {
 
   return { auth, call, signIn, signInAndOut, assertRefused, tables: rows, beforeNext };
 }
+
+// A phone must never create an account, including when the user disappears between the two steps.
+const phone = deployment("kumotoban://", true);
+const mobileHeaders = { "expo-origin": "kumotoban://" };
+const firstEmail = "first@test.dev";
+const sendPath = "/email-otp/send-verification-otp";
+const mobileSend = () => phone.call(sendPath, { headers: mobileHeaders, body: { email: firstEmail, type: "sign-in" } });
+assert.equal((await phone.call("/ok")).body.ok, true);
+assert.equal((await mobileSend()).status, 200, "do not reveal whether an address is registered");
+assert.ok(!otps.has(firstEmail));
+assert.equal(phone.tables.user.length, 0);
+const passwordSignup = await phone.call("/sign-up/email", {
+  headers: mobileHeaders,
+  body: { name: "Someone", email: firstEmail, password: "example-password" },
+});
+assert.ok(passwordSignup.status >= 400 && passwordSignup.status < 500);
+assert.equal(phone.tables.user.length, 0);
+phone.tables.user.push({ id: "web-user", name: "Sam", email: firstEmail, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() });
+await phone.signInAndOut(firstEmail, mobileHeaders);
+assert.equal(phone.tables.user.length, 1);
+otps.delete(firstEmail);
+await mobileSend();
+assert.ok(otps.get(firstEmail));
+phone.tables.user.splice(0);
+const gone = await phone.call("/sign-in/email-otp", { headers: mobileHeaders, body: { email: firstEmail, otp: otps.get(firstEmail) } });
+assert.equal(gone.status, 400);
+assert.equal(phone.tables.user.length, 0, "verification cannot recreate a deleted account");
+await phone.assertRefused("kumotoban-dev://");
 
 // The dev deployment.
 const dev = deployment(" kumotoban-dev:// ,exp://,");

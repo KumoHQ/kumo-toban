@@ -9,6 +9,7 @@ import { CloudBank, frontClouds, sceneWidth } from "@/components/cloud-bank";
 import { ServerControls } from "@/components/server-controls";
 import { ServerForm } from "@/components/server-form";
 import { fonts, Text, type } from "@/components/text";
+import { canChooseServer } from "@/lib/server";
 import { getAuthClient } from "@/lib/auth-client";
 import { useColors } from "@/lib/colors";
 
@@ -111,10 +112,12 @@ export function SignInScreen({ onConnect }: { onConnect?: (origin: string) => vo
               </Text>
               <Text color="text2" style={styles.lead}>
                 {step === "email" ? (
-                  "We email you a code, so there is no password."
+                  canChooseServer
+                    ? "Use your existing account. Sign in on the web first if you’re new to this server."
+                    : "We email you a code, so there is no password."
                 ) : (
                   <>
-                    {`We sent a ${resent ? "new " : ""}six-digit code to `}
+                    {canChooseServer ? "If you have an account, we sent a six-digit code to " : `We sent a ${resent ? "new " : ""}six-digit code to `}
                     <Text variant="uiMedium">{email.trim()}</Text>. It works for 5 minutes.
                   </>
                 )}

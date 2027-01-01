@@ -1,5 +1,6 @@
 import { Alert } from "react-native";
 
+import { createAuthClient } from "better-auth/react";
 import { signOut } from "./auth-client";
 
 const mockCalls: string[] = [];
@@ -11,17 +12,17 @@ jest.mock("@/lib/push", () => ({
   },
 }));
 jest.mock("better-auth/react", () => ({
-  createAuthClient: () => ({
+  createAuthClient: jest.fn(() => ({
     signOut: async () => {
       mockCalls.push("signOut");
       return { data: { success: true }, error: null };
     },
-  }),
+  })),
 }));
 jest.mock("@better-auth/expo/client", () => ({ expoClient: () => ({}) }));
 jest.mock("@convex-dev/better-auth/client/plugins", () => ({ convexClient: () => ({}) }));
 jest.mock("better-auth/client/plugins", () => ({ emailOTPClient: () => ({}) }));
-jest.mock("@/lib/server", () => ({ scheme: "kumotoban-dev", requireServer: () => ({ storagePrefix: "kumotoban-dev" }) }));
+jest.mock("@/lib/server", () => ({ canChooseServer: true, scheme: "kumotoban-dev", requireServer: () => ({ storagePrefix: "kumotoban-dev" }) }));
 jest.mock("@/lib/reinstall", () => ({ clearSessionAfterReinstall: () => {} }));
 jest.mock("expo-constants", () => ({ expoConfig: { scheme: "kumotoban-dev" } }));
 jest.mock("expo-secure-store", () => ({ setItem: jest.fn() }));
@@ -35,6 +36,7 @@ beforeEach(() => {
 test("sign-out unregisters this phone's push token first, while the session lasts", async () => {
   await signOut();
   expect(mockCalls).toEqual(["unregisterPush", "signOut"]);
+  expect(createAuthClient).toHaveBeenCalledWith(expect.objectContaining({ basePath: "/api/auth/phone" }));
   expect(Alert.alert).not.toHaveBeenCalled();
 });
 

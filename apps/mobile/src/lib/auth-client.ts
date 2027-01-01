@@ -6,12 +6,14 @@ import * as SecureStore from "expo-secure-store";
 import { Alert } from "react-native";
 
 import { unregisterPush } from "@/lib/push";
-import { requireServer, scheme } from "@/lib/server";
+import { canChooseServer, requireServer, scheme } from "@/lib/server";
 
 function createClient() {
   const { authUrl, storagePrefix } = requireServer();
   return createAuthClient({
     baseURL: authUrl,
+    // Older servers have only the web route. Never fall back to it for the shared app.
+    basePath: canChooseServer ? "/api/auth/phone" : "/api/auth",
     plugins: [expoClient({ scheme, storagePrefix, storage: SecureStore }), convexClient(), emailOTPClient()],
   });
 }

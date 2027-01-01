@@ -61,6 +61,10 @@ Two parts are not in the Docker setup: the phone app, which is next, and the aut
 
 ### Connect your phone
 
+The shared phone app from 1.0.1 signs in to existing accounts only. Before upgrading the phone, update your server to the latest version and rebuild its Docker images with `docker compose up -d --build`. Check that `https://your-server.example/api/auth/phone/ok` returns `{"ok":true}`. A 404 means the server still needs the phone sign-in route. The app never retries on the web registration route.
+
+Each person should sign in on the web first and join a workspace. Only registered addresses receive a code from the phone sign-in screen. See the [mobile privacy policy](mobile-privacy.md).
+
 1. On the server, use a public or private HTTPS address with a certificate the phone trusts. The Docker proxy serves the website, sign-in and live updates at that same address. If you supply your own proxy, forward WebSockets too.
 2. In the server’s `.env`, set `APP_TRUSTED_ORIGINS=kumotoban://` and run `docker compose up -d`. New copies of `.env.example` include it. If you already allow another app, append `,kumotoban://` to the list. To turn off app sign-in, set the value to empty.
 3. Create your workspace on the web, invite your team and check that sign-in emails arrive. The phone needs an existing workspace to show issues.

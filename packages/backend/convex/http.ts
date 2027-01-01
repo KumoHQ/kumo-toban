@@ -16,6 +16,8 @@ const http = httpRouter();
 // ─── Auth Routes ────────────────────────────────────────────────────────────
 
 authComponent.registerRoutes(http, createAuth);
+// Convex routes the more specific /api/auth/phone/ prefix here. Keep web registration separate.
+authComponent.registerRoutes(http, (ctx) => createAuth(ctx, true));
 
 // ─── OAuth Discovery (RFC 8414 / RFC 9728) ──────────────────────────────────
 // better-auth serves these under /api/auth/.well-known/..., but clients fetch

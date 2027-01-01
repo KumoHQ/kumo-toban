@@ -37,22 +37,34 @@ export function appTrustedOrigins(value: string | undefined = process.env.APP_TR
     .filter((origin) => origin && !origin.startsWith("exp:"));
 }
 
-function createAuth(ctx: GenericCtx<DataModel>) {
+function createAuth(ctx: GenericCtx<DataModel>, phone = false) {
   // Codes are only asked for over HTTP, where ctx is an action's.
-  return betterAuth(authOptions(authComponent.adapter(ctx), (mail) => (ctx as ActionCtx).runAction(internal.smtp.send, mail)));
+  const options = authOptions(
+    authComponent.adapter(ctx),
+    (mail) => (ctx as ActionCtx).runAction(internal.smtp.send, mail),
+    phone,
+  );
+  return betterAuth(options);
 }
 
 // Everything but the database, so auth.test.ts can run it on an in-memory adapter.
-export function authOptions(database: BetterAuthOptions["database"], sendBySmtp?: (mail: Email & { to: string }) => Promise<unknown>) {
+export function authOptions(
+  database: BetterAuthOptions["database"],
+  sendBySmtp?: (mail: Email & { to: string }) => Promise<unknown>,
+  phone = false,
+) {
+  // The store app never uses the web route that registers first-time users.
+  const basePath = phone ? "/api/auth/phone" : "/api/auth";
   return {
     baseURL: siteUrl,
+    basePath,
     trustedOrigins: [siteUrl, ...appTrustedOrigins()],
     database,
     // expo() also serves this for social sign-in: it redirects to any https
     // URL, an open redirect. The app signs in by email OTP only.
     disabledPaths: ["/expo-authorization-proxy"],
     emailAndPassword: {
-      enabled: true,
+      enabled: !phone,
     },
     plugins: [
       // The Expo app's fetch sends no Origin header: this copies its
@@ -86,6 +98,7 @@ export function authOptions(database: BetterAuthOptions["database"], sendBySmtp?
       }),
       appConsent(),
       emailOTP({
+        disableSignUp: phone,
         sendVerificationOTP: async ({ email, otp }) => {
           const mail = { to: email, ...signInCodeEmail(otp) };
           if (process.env.SMTP_URL && sendBySmtp) {
@@ -116,6 +129,7 @@ export function authOptions(database: BetterAuthOptions["database"], sendBySmtp?
       }),
       convex({
         authConfig,
+        options: { basePath },
         jwksRotateOnTokenGenerationError: true,
       }),
     ],

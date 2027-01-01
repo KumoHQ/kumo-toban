@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { StyleSheet, TextInput } from "react-native";
 
+import { PrivacyLink } from "@/components/privacy-link";
 import { Button } from "@/components/button";
 import { Text, type } from "@/components/text";
 import { useColors } from "@/lib/colors";
@@ -26,7 +27,7 @@ export function ServerForm({ onConnect, onFocusChange }: { onConnect: (origin: s
     setChecking(true);
     try {
       if (!(await checkServer(origin))) {
-        setError("Couldn’t find Kumo Toban here. Check the server address with your admin.");
+        setError("Couldn’t find a compatible Kumo Toban server. Check the address or ask your admin to update the server.");
         return;
       }
       onConnect(origin);
@@ -61,6 +62,7 @@ export function ServerForm({ onConnect, onFocusChange }: { onConnect: (origin: s
       {error && <Text accessibilityRole="alert" variant="small" color="red">{error}</Text>}
       <Button kind="primary" title={checking ? "Connecting…" : "Connect"} busy={checking} disabled={!address.trim()} onPress={connect} />
       <Text variant="small" color="text2" style={styles.hint}>Only connect to a server you trust. Your sign-in code and work data go to that server.</Text>
+      <PrivacyLink />
     </>
   );
 }

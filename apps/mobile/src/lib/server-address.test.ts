@@ -18,7 +18,7 @@ test.each([
 });
 
 const origin = "https://toban.example.org";
-const url = `${origin}/api/auth/ok`;
+const url = `${origin}/api/auth/phone/ok`;
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();

@@ -17,14 +17,14 @@ export function serverOrigin(input: string): string | null {
   }
 }
 
-/** A generic Better Auth server also has /ok. Check Toban's phone query as well.
+/** Require the existing-account-only phone endpoint, then check Toban's phone query.
  * Signed out it returns an empty array. Neither request carries credentials. */
 export async function checkServer(origin: string) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
     const options = { credentials: "omit", signal: controller.signal } as const;
-    const auth = await fetch(`${origin}/api/auth/ok`, options);
+    const auth = await fetch(`${origin}/api/auth/phone/ok`, options);
     if (!auth.ok || new URL(auth.url).origin !== origin || (await auth.json())?.ok !== true) return false;
     const response = await fetch(`${origin}/api/query`, {
       ...options,
