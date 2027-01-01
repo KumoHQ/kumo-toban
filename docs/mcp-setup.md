@@ -2,8 +2,10 @@
 
 Kumo has an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server, so AI agents can manage issues, projects, teams, and more across your workspaces.
 
+The [Toban agent skills](agent-skills.md) use this connection for planning, implementation, QA and handoffs.
+
 **Transport**: Streamable HTTP (JSON-RPC 2.0 over POST)
-**Endpoint**: `https://YOUR-SERVER/mcp`: the address you open Kumo at when it runs in Docker, or `https://<deployment>.convex.site` when Convex hosts it
+**Endpoint**: Use `https://YOUR-SERVER/mcp` with Docker, `http://localhost:3000/mcp` for the local Docker setup, or `https://<deployment>.convex.site/mcp` for a hosted Convex deployment.
 
 ---
 
@@ -13,7 +15,7 @@ Kumo has an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) ser
 2. Go to **Settings → API Keys** (requires admin role)
 3. Click **Create API Key**
 4. Give it a name (e.g. "Claude MCP")
-5. Select scopes — choose **Full Access** (`*`) for unrestricted use, or pick granular scopes
+5. Select the [scopes](#5-scopes) your agent needs. For a read-only first run, choose `issues:read`, `teams:read`, `projects:read`, `labels:read` and `members:read`.
 6. Copy the generated key (starts with `km_`) — it's shown only once
 
 > **Workspace vs Account keys**: A workspace-scoped key works with that workspace only. Account-level keys (created without a workspace) can access all workspaces the creator belongs to.
@@ -22,18 +24,26 @@ Kumo has an [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) ser
 
 ## 2. Configure Your MCP Client
 
-### Claude Desktop / Claude Code
+### Codex
 
-Add to your MCP config (`claude_desktop_config.json` or `.claude/settings.json`):
+Set `TOBAN_API_KEY` in the environment where Codex runs. Keep the value out of project files. Replace the sample hostname with your server's address.
+
+```bash
+codex mcp add toban --url https://toban.example.com/mcp --bearer-token-env-var TOBAN_API_KEY
+```
+
+### Claude Code
+
+Set `TOBAN_API_KEY` in your environment. Merge this entry into [the project's `.mcp.json`](https://code.claude.com/docs/en/mcp#environment-variable-expansion-in-mcp-json) and replace the sample hostname.
 
 ```json
 {
   "mcpServers": {
     "kumo": {
-      "type": "streamable-http",
-      "url": "https://YOUR-SERVER/mcp",
+      "type": "http",
+      "url": "https://toban.example.com/mcp",
       "headers": {
-        "Authorization": "Bearer km_YOUR_API_KEY_HERE"
+        "Authorization": "Bearer ${TOBAN_API_KEY}"
       }
     }
   }
@@ -42,23 +52,22 @@ Add to your MCP config (`claude_desktop_config.json` or `.claude/settings.json`)
 
 ### Cursor
 
-Add to your MCP settings (`.cursor/mcp.json`):
+Set `TOBAN_API_KEY` in your environment. Merge this entry into [your MCP settings](https://cursor.com/docs/context/mcp) in `.cursor/mcp.json` and replace the sample hostname.
 
 ```json
 {
   "mcpServers": {
     "kumo": {
-      "type": "streamable-http",
-      "url": "https://YOUR-SERVER/mcp",
+      "url": "https://toban.example.com/mcp",
       "headers": {
-        "Authorization": "Bearer km_YOUR_API_KEY_HERE"
+        "Authorization": "Bearer ${env:TOBAN_API_KEY}"
       }
     }
   }
 }
 ```
 
-### Claude on the web, and other apps that ask only for an address
+### Claude Desktop, Claude on the web and other apps that ask only for an address
 
 Add `https://YOUR-SERVER/mcp` as a custom connector, without a key. The app opens Kumo, where you sign in and allow it. It can then do everything you can do, in every workspace you can open. To end that, go to **Settings → Connected apps** and disconnect it.
 
@@ -83,10 +92,12 @@ Private teams and projects you can't open in Kumo aren't there for your key eith
 ### Issues
 | Tool | Description |
 |------|-------------|
-| `list_issues` | List issues, optionally filtered by team, project, status, or priority |
+| `list_issues` | List issues with description excerpts. Filter by project, team, cycle, priority, a person in any role or a mention in the latest comment. For a status filter include the team. |
 | `get_issue` | Get detailed info about a single issue |
+| `get_issue_context` | Read a full issue, comments, attachments, checklists, labels and linked issues. Pass the identifier as `issue_id` and include `workspace_id`. |
 | `create_issue` | Create a new issue (requires team_id and title) |
 | `update_issue` | Update an existing issue |
+| `move_issue_to_team` | Transfer an issue to another team in the same workspace. The issue keeps its identifier. |
 | `delete_issue` | Delete an issue (its creator and admins only) |
 | `search_issues` | Full-text search issues by title |
 
@@ -122,11 +133,13 @@ Private teams and projects you can't open in Kumo aren't there for your key eith
 ### Cycles
 | Tool | Description |
 |------|-------------|
+| `list_cycles` | Find cycles in the workspace, optionally filtered by status |
 | `add_issues_to_cycle` | Add issues to a cycle (sprint) |
 
 ### Comments & attachments
 | Tool | Description |
 |------|-------------|
+| `list_comments` | Read comments on an issue |
 | `add_comment` | Add a comment to an issue, optionally with inline media (base64 bytes or a public URL) |
 | `update_comment` | Replace the body of your own comment |
 | `delete_comment` | Delete your own comment |

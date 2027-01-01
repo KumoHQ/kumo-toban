@@ -23,6 +23,18 @@ Project management where every issue shows who has it now. Made by [KumoHQ](http
 - **An API and an [MCP server](docs/mcp-setup.md)**, so that Claude and other tools can read and change issues.
 - **An iPhone and Android app** that you build for your own server.
 
+## Work with your AI agent
+
+Ask your agent to “pick the next unblocked card, build it, attach proof and open a PR”. Or start with a question like “Which cards are waiting on me?”
+
+The [12 Toban skills](docs/agent-skills.md) work in the repository you manage with Toban. [Connect your agent to your server](docs/mcp-setup.md), then run this in that repository.
+
+```bash
+npx skills@1.13.1 add KumoHQ/kumo-toban --skill 'toban-*'
+```
+
+Start with `toban-setup` and try `toban-standup` for a read-only update. The skills work with your agent's own model. Thanks to [Matt Pocock](https://github.com/mattpocock/skills) for the planning and engineering workflows that inspired them.
+
 ## Run it
 
 You need [Docker](https://docs.docker.com/get-docker/).
