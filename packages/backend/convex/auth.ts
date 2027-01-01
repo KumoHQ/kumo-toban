@@ -71,6 +71,19 @@ export function authOptions(
       // expo-origin header (the app's scheme) into Origin, so the origin check
       // can match it against trustedOrigins. First, as in the Convex Expo guide.
       expo(),
+      // Keep the real OTP attempt limit. Only the public response is uniform, so a
+      // missing, expired or exhausted code cannot disclose whether the user exists.
+      {
+        id: "phone-otp-errors",
+        async onResponse(response: Response) {
+          if (!phone || (response.status !== 400 && response.status !== 403)) return;
+          const problem = await response.clone().json().catch(() => null) as { code?: string } | null;
+          if (!["INVALID_OTP", "OTP_EXPIRED", "TOO_MANY_ATTEMPTS"].includes(problem?.code ?? "")) return;
+          return {
+            response: Response.json({ code: "INVALID_OTP", message: "Invalid code" }, { status: 400 }),
+          };
+        },
+      },
       // Lets MCP clients that cannot send an Authorization header — notably
       // claude.ai's connectors — authenticate by OAuth instead. Wires the OIDC
       // provider and both discovery documents. See docs/adr/0003.

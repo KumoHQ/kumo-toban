@@ -128,6 +128,17 @@ const passwordSignup = await phone.call("/sign-up/email", {
 assert.ok(passwordSignup.status >= 400 && passwordSignup.status < 500);
 assert.equal(phone.tables.user.length, 0);
 phone.tables.user.push({ id: "web-user", name: "Sam", email: firstEmail, emailVerified: true, createdAt: Date.now(), updatedAt: Date.now() });
+// Every failed verification has the same public result, even when a code has
+// reached its attempt limit. Test both endpoints on the in-memory adapter.
+for (const path of ["/sign-in/email-otp", "/email-otp/check-verification-otp"]) {
+  await mobileSend();
+  const wrong = otps.get(firstEmail) === "000000" ? "111111" : "000000";
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const failure = await phone.call(path, { headers: mobileHeaders, body: { email: firstEmail, otp: wrong, type: "sign-in" } });
+    assert.equal(failure.status, 400);
+    assert.deepEqual(failure.body, { code: "INVALID_OTP", message: "Invalid code" });
+  }
+}
 await phone.signInAndOut(firstEmail, mobileHeaders);
 assert.equal(phone.tables.user.length, 1);
 otps.delete(firstEmail);
