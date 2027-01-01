@@ -7,7 +7,8 @@ import { AndroidImportance } from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-import { convex } from "@/lib/convex";
+import settings from "../../app.settings.json";
+import { getConvex } from "@/lib/convex";
 import { reportError } from "@/lib/crash";
 import { issueOnScreen } from "@/lib/issue-on-screen";
 
@@ -42,7 +43,7 @@ Notifications.setNotificationHandler({
     // Its issue is on screen, so it's been seen: read, as opening the issue makes it.
     if (!behavior.shouldShowList) {
       const issueId = notification.request.content.data?.issueId as Id<"issues">;
-      convex.mutation(api.notifications.markReadForIssue, { issueId }).catch(reportError);
+      getConvex().mutation(api.notifications.markReadForIssue, { issueId }).catch(reportError);
     }
     return behavior;
   },
@@ -56,7 +57,7 @@ Notifications.setNotificationHandler({
  * Does nothing while signing out.
  */
 export async function registerForPush(devicePushToken?: Notifications.DevicePushToken) {
-  if (signingOut) return;
+  if (signingOut || !settings.webUrl || !Constants.expoConfig?.extra?.eas?.projectId) return;
   const signOutsBefore = signOuts;
   if (Platform.OS === "android") {
     for (const [id, name] of channels) {
@@ -76,7 +77,7 @@ export async function registerForPush(devicePushToken?: Notifications.DevicePush
   // Saved before the server hears of it, with no await in between, so any sign-out from here knows
   // what to remove. Convex runs a client's mutations in order, so its unregister lands after this.
   SecureStore.setItem(tokenKey, token);
-  await convex.mutation(api.push.registerToken, { token, platform: Platform.OS === "ios" ? "ios" : "android" });
+  await getConvex().mutation(api.push.registerToken, { token, platform: Platform.OS === "ios" ? "ios" : "android" });
 }
 
 /**
@@ -88,7 +89,7 @@ export async function unregisterPush() {
   signOuts++;
   try {
     const token = SecureStore.getItem(tokenKey);
-    if (token) await withTimeout(convex.mutation(api.push.unregisterToken, { token }), UNREGISTER_TIMEOUT_MS);
+    if (token) await withTimeout(getConvex().mutation(api.push.unregisterToken, { token }), UNREGISTER_TIMEOUT_MS);
     SecureStore.setItem(tokenKey, "");
   } finally {
     signingOut = false;

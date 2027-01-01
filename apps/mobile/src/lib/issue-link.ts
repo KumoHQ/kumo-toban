@@ -1,6 +1,4 @@
-import { env } from "@kumo-toban/env/native";
-
-import settings from "../../app.settings.json";
+import { getServer, requireServer } from "@/lib/server";
 import { openLink } from "@/lib/links";
 
 /** A typed issue identifier ("kumo-54"), uppercased as the server keeps it; else null. */
@@ -12,13 +10,14 @@ export function asIdentifier(query: string) {
 /** The web's workspace slug rule (packages/backend/convex/workspaces.ts). */
 const slugPattern = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
 
-const webUrl = env.EXPO_PUBLIC_WEB_URL ?? settings.webUrl;
-/** The web app's host: the only https host whose links the app acts on. */
-const webHost = new URL(webUrl).host.toLowerCase();
+function webHost() {
+  const server = getServer();
+  return server ? new URL(server.webUrl).host.toLowerCase() : null;
+}
 
 /** An issue's page on the web. */
 export function issueWebUrl(slug: string, identifier: string) {
-  return `${webUrl.replace(/\/+$/, "")}/${slug}/issue/${identifier}`;
+  return `${requireServer().webUrl.replace(/\/+$/, "")}/${slug}/issue/${identifier}`;
 }
 
 /** A URL's host (userinfo and port included) and path, and whether it's https. A bare path has no host. */
@@ -36,7 +35,7 @@ function splitUrl(url: string) {
  */
 export function parseIssueLink(url: string) {
   const { https, host, path } = splitUrl(url);
-  if (https && host !== webHost) return null;
+  if (https && host !== webHost()) return null;
   // A web link's host is the site; a scheme link's "host" is the path's first part.
   const segments = (https ? path : `${host}/${path}`).split("/").filter(Boolean);
   if (segments.length !== 3 || segments[1].toLowerCase() !== "issue") return null;
@@ -58,6 +57,6 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
   const { https, host } = splitUrl(path);
   if (!https) return path;
   // The in-app browser, not Linking.openURL: that would hand an issue-like link straight back here.
-  if (host === webHost) openLink(path);
+  if (host === webHost()) openLink(path);
   return initial ? "/" : null;
 }

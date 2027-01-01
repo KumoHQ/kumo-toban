@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/button";
+import { ServerControls } from "@/components/server-controls";
 import { EmptyState } from "@/components/sky";
 import { useColors } from "@/lib/colors";
 import { reportError } from "@/lib/crash";
@@ -21,6 +22,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
     <View style={[styles.error, { backgroundColor: colors.surface }]}>
       <EmptyState title="Something went wrong" text="Check your connection and try again.">
         <Button title="Retry" onPress={retry} />
+        <ServerControls />
       </EmptyState>
     </View>
   );

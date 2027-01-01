@@ -1,14 +1,17 @@
 import { signInProblem } from "@kumo-toban/backend/convex/lib/signInProblem";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import { authClient } from "@/lib/auth-client";
+import { getAuthClient } from "@/lib/auth-client";
 
 import { SignInScreen } from "./sign-in-screen";
 
 jest.mock("react-native-safe-area-context", () => jest.requireActual("react-native-safe-area-context/jest/mock").default);
-jest.mock("@/lib/auth-client", () => ({
-  authClient: { emailOtp: { sendVerificationOtp: jest.fn() }, signIn: { emailOtp: jest.fn() } },
-}));
+jest.mock("@/lib/server", () => ({ canChooseServer: false }));
+jest.mock("@/lib/auth-client", () => {
+  const client = { emailOtp: { sendVerificationOtp: jest.fn() }, signIn: { emailOtp: jest.fn() } };
+  return { getAuthClient: () => client };
+});
+const authClient = getAuthClient();
 const send = jest.mocked(authClient.emailOtp.sendVerificationOtp);
 const signIn = jest.mocked(authClient.signIn.emailOtp);
 beforeEach(() => {
@@ -68,4 +71,32 @@ test("says so when Kumo can't be reached, and stays on the email", async () => {
   await askForCode();
   expect(screen.getByRole("alert")).toHaveTextContent("Kumo could not be reached. Check your connection and try again.");
   expect(screen.getByRole("button", { name: "Email me a code" })).toBeEnabled();
+});
+
+test("connects before collecting an email and lets the person correct a bad address", async () => {
+  const connect = jest.fn();
+  const fetch = jest.spyOn(global, "fetch");
+  try {
+    await render(<SignInScreen onConnect={connect} />);
+    expect(screen.queryByLabelText("Email")).toBeNull();
+    const address = screen.getByLabelText("Server address");
+    const button = screen.getByRole("button", { name: "Connect" });
+    await fireEvent.changeText(address, "http://insecure.example");
+    await fireEvent.press(button);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.getByText(/Enter an HTTPS address/)).toBeOnTheScreen();
+    await fireEvent.changeText(address, "toban.example");
+    fetch.mockResolvedValueOnce({ ok: false } as Response);
+    await fireEvent.press(button);
+    expect(connect).not.toHaveBeenCalled();
+    expect(screen.getByText(/Couldn’t find/)).toBeOnTheScreen();
+    const url = "https://toban.example";
+    fetch.mockResolvedValueOnce({ ok: true, url, json: async () => ({ ok: true }) } as Response);
+    fetch.mockResolvedValueOnce({ ok: true, url, json: async () => ({ status: "success", value: [] }) } as Response);
+    await fireEvent.press(button);
+    expect(connect).toHaveBeenCalledWith(url);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
 });

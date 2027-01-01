@@ -19,7 +19,7 @@ jest.mock("convex/react", () => {
   };
 });
 // The issue screen reads the web URL; the real env needs the Convex URLs (and is ESM).
-jest.mock("@kumo-toban/env/native", () => ({ env: { EXPO_PUBLIC_WEB_URL: "https://kumo.example.com" } }));
+jest.mock("@/lib/server", () => ({ getServer: () => ({ webUrl: "https://kumo.example.com" }), requireServer: () => ({ webUrl: "https://kumo.example.com" }) }));
 // The active workspace as a tiny store, so a test can switch it.
 jest.mock("@/lib/active-workspace", () => {
   const { useSyncExternalStore } = jest.requireActual("react");

@@ -6,6 +6,8 @@ import { configureCrashReporting } from "@/lib/crash";
 
 import { ErrorBoundary } from "./error-boundary";
 
+jest.mock("@/lib/server", () => ({ canChooseServer: false }));
+
 beforeAll(() => {
   // Reporting on, as in a release build with a DSN.
   Object.assign(globalThis, { __DEV__: false });

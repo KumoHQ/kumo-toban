@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import * as SecureStore from "expo-secure-store";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 
-import { workspaceKey } from "@/lib/auth-client";
+import { sessionKeys } from "@/lib/auth-client";
 
 export type PhoneWorkspace = FunctionReturnType<typeof api.workspaces.listForPhone>[number];
 
@@ -23,6 +23,7 @@ const ActiveWorkspaceContext = createContext<{
 
 /** The one workspace every tab is scoped to. */
 export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
+  const { workspaceKey } = sessionKeys();
   const { isAuthenticated } = useConvexAuth();
   const workspaces = useQuery(api.workspaces.listForPhone, isAuthenticated ? {} : "skip");
   const [storedId, setStoredId] = useState(() => SecureStore.getItem(workspaceKey));
@@ -38,7 +39,7 @@ export function ActiveWorkspaceProvider({ children }: { children: ReactNode }) {
   if (active && active._id !== storedId) setStoredId(active._id);
   useEffect(() => {
     if (storedId) SecureStore.setItem(workspaceKey, storedId);
-  }, [storedId]);
+  }, [storedId, workspaceKey]);
   return <ActiveWorkspaceContext value={{ workspaces, active, select }}>{children}</ActiveWorkspaceContext>;
 }
 

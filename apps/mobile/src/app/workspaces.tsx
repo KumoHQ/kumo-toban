@@ -6,6 +6,7 @@ import { Image, Pressable, StyleSheet, View } from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
+import { ServerControls } from "@/components/server-controls";
 import { SheetBody, SheetHeader } from "@/components/sheet";
 import { Text } from "@/components/text";
 import { VersionLabel } from "@/components/version-label";
@@ -110,6 +111,7 @@ export default function WorkspacesScreen() {
       })}
       <View style={styles.footer}>
         <Button kind="quiet" color="red" title="Sign out" onPress={signOut} />
+        <ServerControls />
         <View style={styles.version}>
           <VersionLabel />
         </View>

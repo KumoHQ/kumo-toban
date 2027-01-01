@@ -21,7 +21,7 @@ jest.mock("better-auth/react", () => ({
 jest.mock("@better-auth/expo/client", () => ({ expoClient: () => ({}) }));
 jest.mock("@convex-dev/better-auth/client/plugins", () => ({ convexClient: () => ({}) }));
 jest.mock("better-auth/client/plugins", () => ({ emailOTPClient: () => ({}) }));
-jest.mock("@kumo-toban/env/native", () => ({ env: {} }));
+jest.mock("@/lib/server", () => ({ scheme: "kumotoban-dev", requireServer: () => ({ storagePrefix: "kumotoban-dev" }) }));
 jest.mock("@/lib/reinstall", () => ({ clearSessionAfterReinstall: () => {} }));
 jest.mock("expo-constants", () => ({ expoConfig: { scheme: "kumotoban-dev" } }));
 jest.mock("expo-secure-store", () => ({ setItem: jest.fn() }));

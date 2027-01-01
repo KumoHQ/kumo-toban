@@ -11,6 +11,7 @@ beforeEach(() => jest.clearAllMocks());
 test("the first launch after an install empties the stored session, once", () => {
   mockMarker.exists = false;
   clearSessionAfterReinstall("kumotoban-dev");
+  expect(SecureStore.setItem).toHaveBeenCalledWith("kumotoban-dev_server", "");
   expect(SecureStore.setItem).toHaveBeenCalledWith("kumotoban-dev_cookie", "{}");
   expect(SecureStore.setItem).toHaveBeenCalledWith("kumotoban-dev_session_data", "{}");
   expect(SecureStore.setItem).toHaveBeenCalledWith("kumotoban-dev_workspace", "");

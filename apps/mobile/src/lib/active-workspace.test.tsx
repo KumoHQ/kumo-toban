@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { ActiveWorkspaceProvider, chooseWorkspace, useActiveWorkspace } from "./active-workspace";
 
-jest.mock("@/lib/auth-client", () => ({ workspaceKey: "kumotoban-dev_workspace" }));
+jest.mock("@/lib/auth-client", () => ({ sessionKeys: () => ({ workspaceKey: "kumotoban-dev_workspace" }) }));
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
   return { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) };

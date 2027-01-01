@@ -59,12 +59,26 @@ Two parts are not in the Docker setup: the phone app, which is next, and the aut
 
 ## The phone app
 
-You build it for your own server, with an [Expo](https://expo.dev) account, from `apps/mobile`:
+### Connect your phone
 
-1. In `app.settings.json`, set `webUrl` to your address, and choose your own `appId` and `scheme`. `eas init` gives you the `easProjectId`; `expoOwner` is your Expo account.
-2. Set `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CONVEX_SITE_URL` on expo.dev, both to your address.
-3. Set `APP_TRUSTED_ORIGINS` in `.env` to your scheme, such as `kumotoban://`, so that people can sign in from it.
-4. Run `eas build`.
+1. On the server, use a public or private HTTPS address with a certificate the phone trusts. The Docker proxy serves the website, sign-in and live updates at that same address. If you supply your own proxy, forward WebSockets too.
+2. In the server’s `.env`, set `APP_TRUSTED_ORIGINS=kumotoban://` and run `docker compose up -d`. New copies of `.env.example` include it. If you already allow another app, append `,kumotoban://` to the list. To turn off app sign-in, set the value to empty.
+3. Create your workspace on the web, invite your team and check that sign-in emails arrive. The phone needs an existing workspace to show issues.
+4. On Android, [download the signed APK](https://github.com/KumoHQ/kumo-toban/releases/tag/mobile-v1.0.0). Open it and allow installation from your browser or file manager if Android asks. You can turn that permission off again afterwards.
+5. Open Kumo Toban, enter the website address (for example `https://toban.example.com`) and tap **Connect**. Check the server address before entering your email and the six-digit code.
+
+Use the server address alone, without a workspace path. The address `localhost` on a phone points to the phone itself. Updates install over the existing app. The shared app has an in-app Inbox. Push delivery, crash reporting and automatic opening of links from your domain are off.
+
+**Change server** is on the sign-in screen and in the workspace switcher. Sign out first to end your session on the server. Disconnect also works offline and removes the local session, including any unsynced work. If a saved server stops responding during startup, wait for the **Change server** button.
+
+### Build your own client
+
+The public source in `apps/mobile` builds a server picker for Android and iPhone. For a branded app locked to one server, use an [Expo](https://expo.dev) account and follow these steps.
+
+1. In `app.settings.json`, set `webUrl` to your address, and choose your own `appId` and `scheme`. Set `easProjectId` to the ID from `eas init` and `expoOwner` to your Expo account.
+2. Set `EXPO_PUBLIC_CONVEX_URL` and `EXPO_PUBLIC_CONVEX_SITE_URL` on expo.dev, both to your address for Docker.
+3. Add your scheme to `APP_TRUSTED_ORIGINS` in `.env`, for example `kumotoban://,myteam://`, and run `docker compose up -d`.
+4. Run `eas build` from `apps/mobile`.
 
 These parts stay off while their setting is empty:
 

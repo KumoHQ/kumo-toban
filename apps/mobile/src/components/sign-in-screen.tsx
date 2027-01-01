@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Logo } from "@/components/cloud";
 import { CloudBank, frontClouds, sceneWidth } from "@/components/cloud-bank";
+import { ServerControls } from "@/components/server-controls";
+import { ServerForm } from "@/components/server-form";
 import { fonts, Text, type } from "@/components/text";
-import { authClient } from "@/lib/auth-client";
+import { getAuthClient } from "@/lib/auth-client";
 import { useColors } from "@/lib/colors";
 
 const codeLength = 6;
@@ -16,7 +18,7 @@ const codeLength = 6;
 export const signInScene = { edge: 352, sun: { x: 276, y: 202, r: 74 }, logo: { x: 24, size: 38 } };
 
 /** Email, then the emailed code. The auth gate leaves this screen once the session lands. */
-export function SignInScreen() {
+export function SignInScreen({ onConnect }: { onConnect?: (origin: string) => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -55,7 +57,7 @@ export function SignInScreen() {
   }
 
   async function sendCode() {
-    const sent = await run("send", () => authClient.emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" }));
+    const sent = await run("send", () => getAuthClient().emailOtp.sendVerificationOtp({ email: email.trim(), type: "sign-in" }));
     if (!sent) return;
     setCode("");
     setResent(step === "code");
@@ -64,7 +66,7 @@ export function SignInScreen() {
 
   async function verify(otp: string) {
     if (busy) return;
-    const isIn = await run("verify", () => authClient.signIn.emailOtp({ email: email.trim(), otp }));
+    const isIn = await run("verify", () => getAuthClient().signIn.emailOtp({ email: email.trim(), otp }));
     if (!isIn) setCode("");
   }
 
@@ -100,108 +102,115 @@ export function SignInScreen() {
           </View>
         </View>
         <View style={[styles.form, { backgroundColor: colors.surface }]}>
-          <Text accessibilityRole="header" variant="largeTitle">
-            {step === "email" ? "Sign in to Kumo" : "Check your email"}
-          </Text>
-          <Text color="text2" style={styles.lead}>
-            {step === "email" ? (
-              "We email you a code, so there is no password."
-            ) : (
-              <>
-                {`We sent a ${resent ? "new " : ""}six-digit code to `}
-                <Text variant="uiMedium">{email.trim()}</Text>. It works for 5 minutes.
-              </>
-            )}
-          </Text>
-          {step === "email" ? (
+          {onConnect ? (
+            <ServerForm onConnect={onConnect} onFocusChange={setFocused} />
+          ) : (
             <>
-              <Text variant="smallMedium" aria-hidden>
-                Email
+              <Text accessibilityRole="header" variant="largeTitle">
+                {step === "email" ? "Sign in to Kumo" : "Check your email"}
               </Text>
-              <TextInput
-                key="email"
-                accessibilityLabel="Email"
-                placeholder="you@example.com"
-                placeholderTextColor={colors.text3}
-                value={email}
-                onChangeText={setEmail}
-                onSubmitEditing={canSend ? sendCode : undefined}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="send"
-                editable={!busy}
-                style={[type.body, styles.input, { color: colors.text, borderColor: focused ? colors.text : colors.control }]}
-              />
-            </>
-          ) : (
-            <View style={styles.code}>
-              {Array.from({ length: codeLength }, (_, i) => {
-                const isNext = focused && i === Math.min(code.length, codeLength - 1);
-                return (
-                  <View key={i} aria-hidden style={[styles.digit, { borderColor: isNext ? colors.text : colors.control, borderWidth: isNext ? 2 : 1 }]}>
-                    {code[i] ? (
-                      <Text variant="title">{code[i]}</Text>
-                    ) : (
-                      isNext && <View style={[styles.caret, { backgroundColor: colors.sky }]} />
-                    )}
+              <Text color="text2" style={styles.lead}>
+                {step === "email" ? (
+                  "We email you a code, so there is no password."
+                ) : (
+                  <>
+                    {`We sent a ${resent ? "new " : ""}six-digit code to `}
+                    <Text variant="uiMedium">{email.trim()}</Text>. It works for 5 minutes.
+                  </>
+                )}
+              </Text>
+              {step === "email" ? (
+                <>
+                  <Text variant="smallMedium" aria-hidden>
+                    Email
+                  </Text>
+                  <TextInput
+                    key="email"
+                    accessibilityLabel="Email"
+                    placeholder="you@example.com"
+                    placeholderTextColor={colors.text3}
+                    value={email}
+                    onChangeText={setEmail}
+                    onSubmitEditing={canSend ? sendCode : undefined}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    returnKeyType="send"
+                    editable={!busy}
+                    style={[type.body, styles.input, { color: colors.text, borderColor: focused ? colors.text : colors.control }]}
+                  />
+                </>
+              ) : (
+                <View style={styles.code}>
+                  {Array.from({ length: codeLength }, (_, i) => {
+                    const isNext = focused && i === Math.min(code.length, codeLength - 1);
+                    return (
+                      <View key={i} aria-hidden style={[styles.digit, { borderColor: isNext ? colors.text : colors.control, borderWidth: isNext ? 2 : 1 }]}>
+                        {code[i] ? (
+                          <Text variant="title">{code[i]}</Text>
+                        ) : (
+                          isNext && <View style={[styles.caret, { backgroundColor: colors.sky }]} />
+                        )}
+                      </View>
+                    );
+                  })}
+                  {/* The one real field, over the boxes that show it: typing, pasting and the code from Mail or Messages all land here. */}
+                  <TextInput
+                    key="code"
+                    accessibilityLabel="Code"
+                    value={code}
+                    onChangeText={(text) => {
+                      const digits = text.replace(/\D/g, "").slice(0, codeLength);
+                      setCode(digits);
+                      if (digits.length === codeLength && digits !== code) verify(digits);
+                    }}
+                    onFocus={() => setFocused(true)}
+                    onBlur={() => setFocused(false)}
+                    keyboardType="number-pad"
+                    textContentType="oneTimeCode"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    caretHidden
+                    style={styles.codeInput}
+                  />
+                </View>
+              )}
+              {error && (
+                <Text accessibilityRole="alert" variant="small" color="red">
+                  {error}
+                </Text>
+              )}
+              {step === "email" ? (
+                <Button kind="primary" title="Email me a code" busy={busy === "send"} disabled={!canSend && !busy} onPress={sendCode} />
+              ) : (
+                <>
+                  <Button
+                    kind="primary"
+                    title="Sign in"
+                    busy={busy === "verify"}
+                    disabled={busy !== "verify" && (!!busy || code.length !== codeLength)}
+                    onPress={() => verify(code)}
+                  />
+                  <View style={styles.others}>
+                    <Button title="Send a new code" disabled={!!busy} onPress={sendCode} />
+                    <Button
+                      title="Use another email"
+                      disabled={!!busy}
+                      onPress={() => {
+                        setStep("email");
+                        setCode("");
+                        setResent(false);
+                        setError(undefined);
+                      }}
+                    />
                   </View>
-                );
-              })}
-              {/* The one real field, over the boxes that show it: typing, pasting and the code from Mail or Messages all land here. */}
-              <TextInput
-                key="code"
-                accessibilityLabel="Code"
-                value={code}
-                onChangeText={(text) => {
-                  const digits = text.replace(/\D/g, "").slice(0, codeLength);
-                  setCode(digits);
-                  if (digits.length === codeLength && digits !== code) verify(digits);
-                }}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                keyboardType="number-pad"
-                textContentType="oneTimeCode"
-                autoComplete="one-time-code"
-                autoFocus
-                caretHidden
-                style={styles.codeInput}
-              />
-            </View>
-          )}
-          {error && (
-            <Text accessibilityRole="alert" variant="small" color="red">
-              {error}
-            </Text>
-          )}
-          {step === "email" ? (
-            <Button kind="primary" title="Email me a code" busy={busy === "send"} disabled={!canSend && !busy} onPress={sendCode} />
-          ) : (
-            <>
-              <Button
-                kind="primary"
-                title="Sign in"
-                busy={busy === "verify"}
-                disabled={busy !== "verify" && (!!busy || code.length !== codeLength)}
-                onPress={() => verify(code)}
-              />
-              <View style={styles.others}>
-                <Button title="Send a new code" disabled={!!busy} onPress={sendCode} />
-                <Button
-                  title="Use another email"
-                  disabled={!!busy}
-                  onPress={() => {
-                    setStep("email");
-                    setCode("");
-                    setResent(false);
-                    setError(undefined);
-                  }}
-                />
-              </View>
+                </>
+              )}
+              <ServerControls signedOut />
             </>
           )}
         </View>

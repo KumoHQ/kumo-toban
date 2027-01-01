@@ -11,6 +11,12 @@ import * as SecureStore from "expo-secure-store";
 export function clearSessionAfterReinstall(storagePrefix: string) {
   const marker = new File(Paths.document, "installed");
   if (marker.exists) return;
+  SecureStore.setItem(`${storagePrefix}_server`, "");
+  clearStoredSession(storagePrefix);
+  marker.create();
+}
+
+export function clearStoredSession(storagePrefix: string) {
   // The keys @better-auth/expo's expoClient keeps; "{}" is what its own sign-out leaves in them.
   SecureStore.setItem(`${storagePrefix}_cookie`, "{}");
   SecureStore.setItem(`${storagePrefix}_session_data`, "{}");
@@ -20,5 +26,4 @@ export function clearSessionAfterReinstall(storagePrefix: string) {
   SecureStore.setItem(`${storagePrefix}_last_team`, "");
   // The last install's push token (push.ts tokenKey): sign-out only unregisters this install's.
   SecureStore.setItem(`${storagePrefix}_push_token`, "");
-  marker.create();
 }

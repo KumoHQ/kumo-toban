@@ -71,7 +71,7 @@ jest.mock("@/lib/active-workspace", () => ({
     return { workspaces, active: workspaces?.find((w) => w._id === activeId) ?? workspaces?.[0], select: mockSelect };
   },
 }));
-jest.mock("@kumo-toban/env/native", () => ({ env: { EXPO_PUBLIC_WEB_URL: "https://kumo.example.com/" } }));
+jest.mock("@/lib/server", () => ({ getServer: () => ({ webUrl: "https://kumo.example.com/" }), requireServer: () => ({ webUrl: "https://kumo.example.com/" }) }));
 jest.mock("@/components/sign-in-screen", () => {
   const { Text } = jest.requireActual("react-native");
   return { SignInScreen: () => <Text>sign-in form</Text> };
@@ -79,7 +79,7 @@ jest.mock("@/components/sign-in-screen", () => {
 // Its drawing needs Reanimated, which can't load under Jest.
 jest.mock("@/components/splash", () => ({ Splash: () => null }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "opened" })) }));
-jest.mock("@/lib/auth-client", () => ({ lastTeamKey: "kumotoban-dev_last_team" }));
+jest.mock("@/lib/auth-client", () => ({ sessionKeys: () => ({ lastTeamKey: "kumotoban-dev_last_team" }) }));
 
 beforeEach(() => {
   mockState = { auth: signedIn, workspaces: [acme, beta], activeId: "w1", looking: false };

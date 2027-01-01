@@ -17,7 +17,7 @@ jest.mock("convex/react", () => {
     useMutation: (mutation: unknown) => (mockMutations[getFunctionName(mutation)] ??= mockMutation(jest.fn(async () => ({ issueId: "i9", identifier: "KUMO-9" })))),
   };
 });
-jest.mock("@/lib/auth-client", () => ({ lastTeamKey: "kumotoban-dev_last_team" }));
+jest.mock("@/lib/auth-client", () => ({ sessionKeys: () => ({ lastTeamKey: "kumotoban-dev_last_team" }) }));
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
   return { getItem: (key: string) => store.get(key) ?? null, setItem: jest.fn((key: string, value: string) => store.set(key, value)) };

@@ -4,7 +4,7 @@ import { asIdentifier, issueWebUrl, parseIssueLink, redirectSystemPath } from ".
 
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({ type: "opened" })) }));
 // The real env needs the Convex URLs (and is ESM). Its default web URL, with a trailing slash.
-jest.mock("@kumo-toban/env/native", () => ({ env: { EXPO_PUBLIC_WEB_URL: "https://kumo.example.com/" } }));
+jest.mock("@/lib/server", () => ({ getServer: () => ({ webUrl: "https://kumo.example.com/" }), requireServer: () => ({ webUrl: "https://kumo.example.com/" }) }));
 afterEach(() => jest.clearAllMocks());
 
 test("an identifier is a letter, then letters or digits, a dash and digits; it's trimmed and uppercased", () => {

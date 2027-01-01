@@ -7,7 +7,8 @@ import settings from "./app.settings.json";
 // `dev` script; unset means production, so `eas update` for production builds needs nothing extra.
 const IS_DEV = process.env.APP_VARIANT === "development";
 const APP_ID = IS_DEV ? `${settings.appId}.dev` : settings.appId;
-const WEB_HOST = new URL(settings.webUrl).host;
+// Only a build locked to one server can claim verified links for its domain.
+const WEB_HOST = settings.webUrl && new URL(settings.webUrl).host;
 
 const config: ExpoConfig = {
   name: IS_DEV ? "Kumo Dev" : settings.name,
@@ -38,10 +39,15 @@ const config: ExpoConfig = {
       ITSAppUsesNonExemptEncryption: false,
     },
     // Issue links on the web open the production app; apps/web serves the AASA file.
-    ...(!IS_DEV && { associatedDomains: [`applinks:${WEB_HOST}`] }),
+    ...(!IS_DEV && WEB_HOST && { associatedDomains: [`applinks:${WEB_HOST}`] }),
   },
   android: {
     package: APP_ID,
+    ...(!WEB_HOST && {
+      versionCode: 1,
+      allowBackup: false,
+      ...(!IS_DEV && { blockedPermissions: ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.POST_NOTIFICATIONS"] }),
+    }),
     adaptiveIcon: {
       foregroundImage: IS_DEV ? "./assets/adaptive-foreground-dev.png" : "./assets/adaptive-foreground.png",
       backgroundImage: "./assets/adaptive-background.png",
@@ -52,7 +58,7 @@ const config: ExpoConfig = {
     googleServicesFile: settings.googleServicesFile || undefined,
     // The same for Android App Links, verified by apps/web's assetlinks.json. pathPattern is a simple
     // glob: `.*` runs to the next `/`, so this is `/<workspace>/issue/<anything>`.
-    ...(!IS_DEV && {
+    ...(!IS_DEV && WEB_HOST && {
       intentFilters: [
         {
           action: "VIEW",

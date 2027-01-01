@@ -22,7 +22,7 @@ jest.mock("convex/react", () => {
     useMutation: (mutation: unknown) => (mockMutations[getFunctionName(mutation)] ??= mockMutation(jest.fn(async () => null))),
   };
 });
-jest.mock("@kumo-toban/env/native", () => ({ env: { EXPO_PUBLIC_WEB_URL: "https://kumo.example.com" } }));
+jest.mock("@/lib/server", () => ({ getServer: () => ({ webUrl: "https://kumo.example.com" }), requireServer: () => ({ webUrl: "https://kumo.example.com" }) }));
 jest.mock("@/lib/active-workspace", () => ({
   useActiveWorkspace: () => ({ workspaces: [{ _id: "w1", slug: "acme" }], active: { _id: "w1", slug: "acme" } }),
 }));

@@ -5,8 +5,9 @@ import { z } from "zod";
 export const env = createEnv({
   clientPrefix: "EXPO_PUBLIC_",
   client: {
-    EXPO_PUBLIC_CONVEX_URL: z.url(),
-    EXPO_PUBLIC_CONVEX_SITE_URL: z.url(),
+    // The shared app gets both URLs from the server chosen on the phone.
+    EXPO_PUBLIC_CONVEX_URL: z.url().optional(),
+    EXPO_PUBLIC_CONVEX_SITE_URL: z.url().optional(),
     // Unset means no crash reporting.
     EXPO_PUBLIC_SENTRY_DSN: z.url().optional(),
     // The web app, for "Open on web". Unset means webUrl in apps/mobile/app.settings.json.

@@ -4,6 +4,8 @@ import { Text } from "react-native";
 
 import { AuthGate } from "./auth-gate";
 
+jest.mock("@/lib/server", () => ({ canChooseServer: false }));
+
 let mockAuth = { isLoading: false, isAuthenticated: false };
 let mockWorkspaces: { _id: string }[] | undefined;
 let mockCounts: object | undefined;

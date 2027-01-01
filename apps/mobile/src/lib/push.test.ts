@@ -2,11 +2,13 @@ import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
-import { convex } from "@/lib/convex";
+import { getConvex } from "@/lib/convex";
 import { showingIssue } from "@/lib/issue-on-screen";
 
 import { channels, foregroundBehavior, registerForPush, unregisterPush } from "./push";
 
+let mockFixedServer = "https://toban.example.com";
+jest.mock("../../app.settings.json", () => ({ get webUrl() { return mockFixedServer; } }));
 const mockCalls: string[] = [];
 const mockPermission = { current: "granted", canAskAgain: true };
 jest.mock("expo-notifications", () => {
@@ -26,13 +28,15 @@ jest.mock("expo-notifications", () => {
     setBadgeCountAsync: record("setBadgeCountAsync", () => true),
   };
 });
-jest.mock("@/lib/convex", () => ({
-  convex: {
+jest.mock("@/lib/convex", () => {
+  const client = {
     mutation: jest.fn(async (mutation: unknown) => {
       mockCalls.push(`mutation:${jest.requireActual("convex/server").getFunctionName(mutation)}`);
     }),
-  },
-}));
+  };
+  return { getConvex: () => client };
+});
+const convex = getConvex();
 jest.mock("expo-constants", () => ({ expoConfig: { scheme: "kumotoban-dev", extra: { eas: { projectId: "project-1" } } } }));
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
@@ -225,4 +229,15 @@ test("offline, sign-out's unregister gives up after 5 s instead of hanging, and 
 
   await unregisterPush();
   expect(convex.mutation).toHaveBeenLastCalledWith(expect.anything(), { token: "ExponentPushToken[phone]" });
+});
+
+
+test("the shared app never requests permission or registers a device with a chosen server", async () => {
+  mockFixedServer = "";
+  try {
+    await registerForPush();
+    expect(mockCalls).toEqual([]);
+  } finally {
+    mockFixedServer = "https://toban.example.com";
+  }
 });

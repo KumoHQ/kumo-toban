@@ -1,9 +1,9 @@
 {
   "name": "Kumo Toban",
   "slug": "kumo-toban",
-  "appId": "com.example.kumotoban",
+  "appId": "co.kumohq.toban",
   "scheme": "kumotoban",
-  "webUrl": "https://toban.example.com",
+  "webUrl": "",
   "expoOwner": "",
   "easProjectId": "",
   "googleServicesFile": "",

@@ -22,7 +22,7 @@ import { tabs } from "@/components/tab-stack";
 import { TeamTile } from "@/components/team-tile";
 import { Text, type } from "@/components/text";
 import { useActiveWorkspace } from "@/lib/active-workspace";
-import { lastTeamKey } from "@/lib/auth-client";
+import { sessionKeys } from "@/lib/auth-client";
 import { useBackOnce } from "@/lib/back-once";
 import { useColors } from "@/lib/colors";
 import { commentHtml } from "@/lib/comment-html";
@@ -45,7 +45,7 @@ export function defaultTeam<T extends { _id: string }>(teams: T[], projectTeamId
 /** The last Team created in, by workspace id, on this phone. Sign-out and a reinstall clear it. */
 function lastTeams(): Record<string, string> {
   try {
-    const stored = JSON.parse(SecureStore.getItem(lastTeamKey) || "{}");
+    const stored = JSON.parse(SecureStore.getItem(sessionKeys().lastTeamKey) || "{}");
     return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
   } catch {
     return {};
@@ -145,7 +145,7 @@ export function NewIssueSheet() {
     }
     // Only a default for next time: a keychain failure mustn't read as a failed create.
     try {
-      SecureStore.setItem(lastTeamKey, JSON.stringify({ ...lastTeams(), [active._id]: team._id }));
+      SecureStore.setItem(sessionKeys().lastTeamKey, JSON.stringify({ ...lastTeams(), [active._id]: team._id }));
     } catch {}
     const tab = tabs.includes(params.tab ?? "") ? params.tab : "(inbox)";
     const pathname = `${tab === "(inbox)" ? "" : `/${tab}`}/issue/[id]`;

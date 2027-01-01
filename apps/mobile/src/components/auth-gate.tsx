@@ -1,15 +1,18 @@
 import { api } from "@kumo-toban/backend/convex/_generated/api";
 import { useConvexAuth, useQuery } from "convex/react";
 import { Stack } from "expo-router";
-import { useCallback, useState } from "react";
-import { Platform } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 
+import { ServerControls } from "@/components/server-controls";
+import { EmptyState } from "@/components/sky";
 import { Splash } from "@/components/splash";
 import { useActiveWorkspace } from "@/lib/active-workspace";
 import { useColors } from "@/lib/colors";
+import { canChooseServer } from "@/lib/server";
 
 /** Signed out: sign-in. Signed in: the no-workspace screen, or the tabs and the switcher. */
-export function AuthGate() {
+export function AuthGate({ showSplash = true }: { showSplash?: boolean } = {}) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const { workspaces } = useActiveWorkspace();
   const unread = useQuery(api.notifications.getUnreadCounts, isAuthenticated ? {} : "skip");
@@ -19,7 +22,14 @@ export function AuthGate() {
   const signedIn = isAuthenticated && workspaces !== undefined && unread !== undefined && muted !== undefined;
   const ready = !isLoading && (!isAuthenticated || signedIn);
   // Over the app at launch, until it knows which screen to show.
-  const [splash, setSplash] = useState(true);
+  const [splash, setSplash] = useState(showSplash);
+  // A saved server might no longer exist. Keep retrying, with a way out even offline.
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    if (!canChooseServer || ready) return;
+    const timer = setTimeout(() => setStalled(true), 12000);
+    return () => clearTimeout(timer);
+  }, [ready]);
   const splashDone = useCallback(() => setSplash(false), []);
   const colors = useColors();
   /** A sheet that slides over the page, as tall as what's in it. */
@@ -67,7 +77,13 @@ export function AuthGate() {
          */}
         <Stack.Screen name="open/[slug]/[identifier]" />
       </Stack>
-      {splash && <Splash ready={ready} signedIn={signedIn} onDone={splashDone} />}
+      {stalled && !ready ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.surface, justifyContent: "center" }]}>
+          <EmptyState title="Still connecting" text="Check your connection or choose another server.">
+            <ServerControls />
+          </EmptyState>
+        </View>
+      ) : splash && <Splash ready={ready} signedIn={signedIn} onDone={splashDone} />}
     </>
   );
 }
